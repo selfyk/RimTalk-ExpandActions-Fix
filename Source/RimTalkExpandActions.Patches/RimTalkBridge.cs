@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Linq;
 using HarmonyLib;
 using RimTalkExpandActions.Memory;
 using RimTalkExpandActions.Memory.AI;
@@ -92,44 +93,73 @@ public static class RimTalkBridge
 	}
 
 	private static void Postfix(object[] __args)
-    {
-        try
-        {
-            if (__args == null || __args.Length == 0 || __args[0] is not System.Collections.IList responses)
-            {
-                return;
-            }
-            RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
-            foreach (object response in responses)
-            {
-                if (response == null) { continue; }
-                var textProp = AccessTools.Property(response.GetType(), "Text");
-                string text = textProp?.GetValue(response, null) as string;
-                if (string.IsNullOrEmpty(text)) { continue; }
-                Pawn pawn = AccessTools.Property(response.GetType(), "TargetPawn")?.GetValue(response, null) as Pawn;
-                if (pawn == null) { continue; }
-                TalkingHeadAnimator.MarkSpeaking(pawn);
-                SmartPreInjector.EnsureRegistered();
-                LLMTagParser.ParseResult parseResult = LLMTagParser.Parse(text);
-                if (parseResult != null && parseResult.Success)
-                {
-                    string actionTag = parseResult.TagValue;
-                    if (settings == null || settings.IsActionEnabled(actionTag))
-                    {
-                        LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, null);
-                        if (triggerResult.Success) { Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message); }
-                        else { Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message); }
-                    }
-                }
-                string cleaned = LLMTagParser.RemoveTags(text);
-                if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("[RimTalkBridge] Error while handling intercepted responses: " + ex.Message + "\n" + ex.StackTrace);
-        }
+	{
+		try
+		{
+			if (__args == null || __args.Length == 0 || __args[0] is not System.Collections.IList responses)
+			{
+				Log.Message("[RimTalkBridge DEBUG] AddResponsesToHistory called, but __args[0] is not IList: " + (__args?[0]?.GetType().FullName ?? "null"));
+				return;
+			}
+			RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+			foreach (object response in responses)
+			{
+				if (response == null) { continue; }
+				var textProp = AccessTools.Property(response.GetType(), "Text");
+				string text = textProp?.GetValue(response, null) as string;
+				if (string.IsNullOrEmpty(text)) { continue; }
+				Type respType = response.GetType();
+				string speakerName = AccessTools.Property(respType, "Name")?.GetValue(response, null) as string;
+				Pawn pawn = FindPawnByName(speakerName) ??
+					AccessTools.Property(respType, "Pawn")?.GetValue(response, null) as Pawn ??
+					AccessTools.Property(respType, "Speaker")?.GetValue(response, null) as Pawn ??
+					AccessTools.Property(respType, "Initiator")?.GetValue(response, null) as Pawn;
+
+				Log.Message($"[RimTalkBridge DEBUG] Pawn={pawn?.LabelShort ?? "null"} | Type={respType.Name} | RawText={text}");
+				if (pawn == null)
+				{
+					var props = string.Join(", ", respType.GetProperties().Select(p => p.Name));
+					var fields = string.Join(", ", respType.GetFields().Select(f => f.Name));
+					Log.Warning($"[RimTalkBridge DEBUG] Pawn is null! Props=[{props}] Fields=[{fields}]");
+					continue;
+				}
+				TalkingHeadAnimator.MarkSpeaking(pawn);
+				SmartPreInjector.EnsureRegistered();
+				LLMTagParser.ParseResult parseResult = LLMTagParser.Parse(text);
+				if (parseResult != null && parseResult.Success)
+				{
+					string actionTag = parseResult.TagValue;
+					if (settings == null || settings.IsActionEnabled(actionTag))
+					{
+						Pawn targetPawn = AccessTools.Property(respType, "TargetPawn")?.GetValue(response, null) as Pawn;
+						LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, targetPawn); if (triggerResult.Success) { Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message); }
+						else { Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message); }
+					}
+				}
+				string cleaned = LLMTagParser.RemoveTags(text);
+				if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalkBridge] Error while handling intercepted responses: " + ex.Message + "\n" + ex.StackTrace);
+		}
 	}
+
+	private static Pawn FindPawnByName(string name)
+	{
+		if (string.IsNullOrWhiteSpace(name))
+		{
+			return null;
+		}
+
+		string target = name.Trim();
+		return Find.CurrentMap?.mapPawns?.AllPawnsSpawned?.FirstOrDefault(p =>
+			p?.Name != null &&
+			(string.Equals(p.Name.ToStringShort, target, StringComparison.OrdinalIgnoreCase) ||
+			 string.Equals(p.LabelShort, target, StringComparison.OrdinalIgnoreCase)));
+	}
+
 
 	public static void ApplyLogCleaningPatches(Harmony harmony)
 	{
@@ -202,6 +232,12 @@ public static class RimTalkBridge
 			{
 				harmony.Patch((MethodBase)methodInfo3, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "UpdatePayload_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
 				Log.Message("[RimTalk-ExpandActions] Hooked the ApiHistory raw-payload patch");
+			}
+			MethodInfo methodInfo4 = AccessTools.Method(AccessTools.TypeByName("RimTalk.Service.CustomDialogueService"), "ExecuteDialogue", (Type[])null, (Type[])null);
+			if (methodInfo4 != null)
+			{
+				harmony.Patch((MethodBase)methodInfo4, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "ExecuteDialogue_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
+				Log.Message("[RimTalk-ExpandActions] Hooked CustomDialogueService.ExecuteDialogue player-chat debug patch");
 			}
 		}
 		catch (Exception ex)
@@ -276,6 +312,23 @@ public static class RimTalkBridge
 				}
 			}
 			response = LLMTagParser.RemoveTags(response);
+		}
+		catch
+		{
+		}
+	}
+
+	private static void ExecuteDialogue_Postfix(Pawn initiator, Pawn recipient, string message)
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(message))
+			{
+				return;
+			}
+			string from = initiator?.LabelShort ?? "Player";
+			string to = recipient?.LabelShort ?? "None";
+			Log.Message($"[RimTalkBridge DEBUG] PlayerChat | From={from} -> To={to} | RawText={message}");
 		}
 		catch
 		{
