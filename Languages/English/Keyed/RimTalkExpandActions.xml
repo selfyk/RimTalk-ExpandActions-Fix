@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <!-- Mod Settings -->
+  <RimTalk_ExpandActions_SettingsTitle>RimTalk ExpandActions Settings</RimTalk_ExpandActions_SettingsTitle>
+  <RimTalk_ExpandActions_EnableActions>Enable Action Execution</RimTalk_ExpandActions_EnableActions>
+  <RimTalk_ExpandActions_EnableActionsDesc>Allows AI to perform in-game actions (recruit, romance, rest, drop weapon, etc.) based on dialogue.</RimTalk_ExpandActions_EnableActionsDesc>
+  
+  <!-- Behavior Rules for LLM Guidance -->
+  <RimTalk_ExpandActions_Rule_Recruit>[Rule-Recruit] When agreeing to join the colony, append: &lt;action name="recruit_agree"/&gt; or &lt;intent&gt;recruit_agree&lt;/intent&gt; at the end of the message. If refusing, do NOT include any action tag.</RimTalk_ExpandActions_Rule_Recruit>
+  <RimTalk_ExpandActions_Rule_Romance>[Rule-Romance] When accepting romantic advances or becoming lovers, append: &lt;action name="romance_accept"/&gt;. When breaking up, append: &lt;action name="romance_breakup"/&gt;.</RimTalk_ExpandActions_Rule_Romance>
+  <RimTalk_ExpandActions_Rule_Surrender>[Rule-Surrender] When surrendering or giving up weapons, append: &lt;action name="drop_weapon"/&gt;.</RimTalk_ExpandActions_Rule_Surrender>
+  <RimTalk_ExpandActions_Rule_SocialDining>[Rule-SocialDining] When agreeing or inviting to dine together, append: &lt;action name="social_dining"/&gt;.</RimTalk_ExpandActions_Rule_SocialDining>
+  <RimTalk_ExpandActions_Rule_SocialRelax>[Rule-SocialRelax] When relaxing or hanging out together, append: &lt;action name="social_relax"/&gt;.</RimTalk_ExpandActions_Rule_SocialRelax>
+  <RimTalk_ExpandActions_Rule_Rest>[Rule-Rest] When exhausted and needing to rest/sleep immediately, append: &lt;action name="force_rest"/&gt;.</RimTalk_ExpandActions_Rule_Rest>
+  <RimTalk_ExpandActions_Rule_InspirationFight>[Rule-FightInspiration] When inspired for combat/battle, append: &lt;action name="inspire_fight"/&gt;.</RimTalk_ExpandActions_Rule_InspirationFight>
+  <RimTalk_ExpandActions_Rule_InspirationWork>[Rule-WorkInspiration] When inspired for productivity/work, append: &lt;action name="inspire_work"/&gt;.</RimTalk_ExpandActions_Rule_InspirationWork>
+  <RimTalk_ExpandActions_Rule_Gift>[Rule-Gift] When giving a carried item as a present, append: &lt;action name="give_item"/&gt;.</RimTalk_ExpandActions_Rule_Gift>
+  <RimTalk_ExpandActions_Rule_ChopWood>[Rule-ChopWood] When agreeing to chop trees/wood, append: &lt;action name="chop_wood"/&gt;.</RimTalk_ExpandActions_Rule_ChopWood>
+  <RimTalk_ExpandActions_Rule_Mine>[Rule-Mine] When agreeing to mine rocks or minerals, append: &lt;action name="mine_rock"/&gt;.</RimTalk_ExpandActions_Rule_Mine>
+  <RimTalk_ExpandActions_Rule_Clean>[Rule-Clean] When agreeing to clean up filth or sweep, append: &lt;action name="clean_filth"/&gt;.</RimTalk_ExpandActions_Rule_Clean>
+  <RimTalk_ExpandActions_Rule_ExtinguishFire>[Rule-Firefight] When going to extinguish fire, append: &lt;action name="extinguish_fire"/&gt;.</RimTalk_ExpandActions_Rule_ExtinguishFire>
+  <RimTalk_ExpandActions_Rule_Haul>[Rule-Haul] When agreeing to haul or carry items to storage, append: &lt;action name="haul_items"/&gt;.</RimTalk_ExpandActions_Rule_Haul>
+  <RimTalk_ExpandActions_Rule_Repair>[Rule-Repair] When agreeing to repair buildings/structures, append: &lt;action name="repair_building"/&gt;.</RimTalk_ExpandActions_Rule_Repair>
+  <RimTalk_ExpandActions_Rule_Cook>[Rule-Cook] When agreeing to cook meals at a stove/campfire, append: &lt;action name="cook_meal"/&gt;.</RimTalk_ExpandActions_Rule_Cook>
+  <RimTalk_ExpandActions_Rule_Harvest>[Rule-Harvest] When agreeing to harvest crops/plants, append: &lt;action name="harvest_crops"/&gt;.</RimTalk_ExpandActions_Rule_Harvest>
+  <RimTalk_ExpandActions_Rule_Tend>[Rule-Tend] When agreeing to tend or treat an injured pawn, append: &lt;action name="tend_patient"/&gt;.</RimTalk_ExpandActions_Rule_Tend>
+  <RimTalk_ExpandActions_Rule_Research>[Rule-Research] When agreeing to do scientific research at a bench, append: &lt;action name="do_research"/&gt;.</RimTalk_ExpandActions_Rule_Research>
+
+  <!-- In-game Feedback -->
+  <RimTalk_ExpandActions_RecruitSuccess>{0} agreed to join the colony!</RimTalk_ExpandActions_RecruitSuccess>
+  <RimTalk_ExpandActions_RecruitFailed>{0} rejected the recruitment offer.</RimTalk_ExpandActions_RecruitFailed>
+  <RimTalk_ExpandActions_RomanceSuccess>{0} accepted the romance proposal!</RimTalk_ExpandActions_RomanceSuccess>
+  <RimTalk_ExpandActions_RomanceBreakup>{0} broke up with their partner.</RimTalk_ExpandActions_RomanceBreakup>
+  <RimTalk_ExpandActions_DropWeapon>{0} dropped their weapon!</RimTalk_ExpandActions_DropWeapon>
+  <RimTalk_ExpandActions_SocialDiningStart>{0} and {1} are dining together.</RimTalk_ExpandActions_SocialDiningStart>
+  <RimTalk_ExpandActions_ForceRest>{0} is exhausted and went to rest.</RimTalk_ExpandActions_ForceRest>
+  <RimTalk_ExpandActions_InspirationFight>{0} gained a frenzy shoot inspiration!</RimTalk_ExpandActions_InspirationFight>
+  <RimTalk_ExpandActions_InspirationWork>{0} gained a frenzy work inspiration!</RimTalk_ExpandActions_InspirationWork>
+</LanguageData>

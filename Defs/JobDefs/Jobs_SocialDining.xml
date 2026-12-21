@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Social dining job definition -->
+  <JobDef>
+    <defName>SocialDine</defName>
+    <driverClass>RimTalkExpandActions.SocialDining.JobDriver_SocialDine</driverClass>
+    <reportString>sharing a meal with someone.</reportString>
+    <allowOpportunisticPrefix>true</allowOpportunisticPrefix>
+    <casualInterruptible>false</casualInterruptible>
+    <suspendable>false</suspendable>
+    <collideWithPawns>true</collideWithPawns>
+    <playerInterruptible>true</playerInterruptible>
+    <makeTargetPrisoner>false</makeTargetPrisoner>
+  </JobDef>
+</Defs>

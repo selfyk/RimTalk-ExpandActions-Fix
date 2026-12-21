@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>RimTalk - Expand Actions Fix (English)</name>
+  <author>MoshB</author>
+  <packageId>moshb.rimtalk.expandactions</packageId>
+  <url>https://steamcommunity.com/sharedfiles/filedetails/?id=3628755033</url>
+  <supportedVersions>
+    <li>1.4</li>
+    <li>1.5</li>
+    <li>1.6</li>
+	<li>1.7</li>
+  </supportedVersions>
+  <description>An English build of RimTalk - Expand Actions by Sanguo. Use it INSTEAD of the original, not together with it (both have the same mod id; the game loads only one).
+
+Lets AI conversations trigger game behaviour, adding interactive features on top of RimTalk and RimTalk - Expand Memory. When a pawn agrees in conversation to do one of the actions below, the AI ends that pawn's line with a hidden tag such as &lt;action&gt;chop_wood&lt;/action&gt;; the mod hides the tag and makes the pawn actually do it. Every action family can be switched on or off in Mod Settings &gt; RimTalk-ExpandActions.
+
+[Actions]
+* Recruiting - recruit a non-colonist into the colony directly through conversation
+* Social dining - invite someone to eat together and improve the relationship
+* Social relax - take a break together
+* Surrender - a pawn who gives in drops their weapon (an outsider then flees)
+* Inspiration - give a pawn a work or combat inspiration
+* Forced rest - send a pawn to bed
+* Gifts - hand over an item from the inventory
+* Everyday work - chop wood, mine, clean, firefight, haul, repair, cook, harvest, tend, research (on the nearest valid target)
+
+[What this English build changes, compared with the original]
+* All text in English: settings page, debug panel, job-trigger window, messages, letters, log lines, and the instruction block the mod gives to the AI.
+* The AI instructions ask for the action tag inside RimTalk's JSON "text" value, where RimTalk actually reads it, so tags are no longer dropped.
+* Commands given through the chat work reliably: a tag fires once, on the right pawn; RimTalk's own chat lines are no longer deleted from the history.
+* Three safety changes: a colonist, slave or prisoner who "surrenders" only drops the weapon (the original also made them flee the map); chop_wood never cuts a bonsai, anima, gauranlen, polux, harbinger or cocoa tree, and only trees grown enough to give wood; romance is not offered to the AI (it paired the speaker with whoever stood nearest) and remains available in the debug panel only.
+* Two interaction defs got the speech-bubble icon they were missing (the game logged an error without it).
+
+[Requirements]
+* Harmony
+* RimTalk
+* RimTalk - Expand Memory
+
+Credit: the mod, its code and its ideas are Sanguo's. This is a translation and a few fixes, offered to English-speaking players.</description>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+      <downloadUrl>https://github.com/pardeike/HarmonyRimWorld/releases/latest</downloadUrl>
+    </li>
+    <li>
+      <packageId>cj.rimtalk</packageId>
+      <displayName>RimTalk</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3551203752</steamWorkshopUrl>
+    </li>
+    <li>
+      <packageId>cj.rimtalk.expandmemory</packageId>
+      <displayName>RimTalk - Expand Memory</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3608181242</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>Ludeon.RimWorld.Royalty</li>
+    <li>brrainz.harmony</li>
+    <li>cj.rimtalk</li>
+    <li>cj.rimtalk.expandmemory</li>
+  </loadAfter>
+</ModMetaData>

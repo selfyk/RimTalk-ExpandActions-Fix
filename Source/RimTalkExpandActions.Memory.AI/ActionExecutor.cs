@@ -1,0 +1,555 @@
+using System;
+using System.Collections.Generic;
+using RimTalkExpandActions.Memory.Actions;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace RimTalkExpandActions.Memory.AI;
+
+public static class ActionExecutor
+{
+	public static void Execute(string intentName, Pawn speaker, Pawn listener)
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(intentName))
+			{
+				Log.Error("[RimTalk-ExpandActions] ActionExecutor: intentName is empty");
+				return;
+			}
+			if (speaker == null)
+			{
+				Log.Error("[RimTalk-ExpandActions] ActionExecutor: speaker is null");
+				return;
+			}
+			string[] array = new string[6]
+			{
+				"[RimTalk-ExpandActions] ActionExecutor: executing intent '",
+				intentName,
+				"', speaker=",
+				speaker.Name.ToStringShort,
+				", listener=",
+				null
+			};
+			object obj;
+			if (listener == null)
+			{
+				obj = null;
+			}
+			else
+			{
+				Name name = listener.Name;
+				obj = ((name != null) ? name.ToStringShort : null);
+			}
+			if (obj == null)
+			{
+				obj = "null (will be picked automatically)";
+			}
+			array[5] = (string)obj;
+			Log.Message(string.Concat(array));
+			switch (intentName.ToLower())
+			{
+			case "recruit_agree":
+			case "recruit":
+				ExecuteRecruitAgree(speaker, listener);
+				break;
+			case "drop_weapon":
+			case "surrender":
+				ExecuteDropWeapon(speaker, listener);
+				break;
+			case "romance":
+			case "romance_accept":
+				ExecuteRomanceAccept(speaker, listener);
+				break;
+			case "romance_breakup":
+				ExecuteRomanceBreakup(speaker, listener);
+				break;
+			case "force_rest":
+				ExecuteForceRest(speaker, listener);
+				break;
+			case "inspire_fight":
+				ExecuteInspireFight(speaker, listener);
+				break;
+			case "inspire_work":
+				ExecuteInspireWork(speaker, listener);
+				break;
+			case "give_item":
+				ExecuteGiveItem(speaker, listener);
+				break;
+			case "social_dining":
+				ExecuteSocialDining(speaker, listener);
+				break;
+			case "social_relax":
+			case "relax":
+				ExecuteSocialRelax(speaker, listener);
+				break;
+			case "chop_wood":
+			case "cut_plants":
+			case "cut_tree":
+				ExecuteChopWood(speaker);
+				break;
+			case "mine_rock":
+			case "mine":
+			case "mining":
+				ExecuteMine(speaker);
+				break;
+			case "clean_filth":
+			case "clean":
+			case "cleaning":
+				ExecuteClean(speaker);
+				break;
+			case "firefight":
+			case "extinguish_fire":
+				ExecuteExtinguishFire(speaker);
+				break;
+			case "hauling":
+			case "haul_items":
+			case "haul":
+				ExecuteHaul(speaker);
+				break;
+			case "repair_building":
+			case "repair":
+				ExecuteRepair(speaker);
+				break;
+			case "cooking":
+			case "cook_meal":
+			case "cook":
+				ExecuteCook(speaker);
+				break;
+			case "harvest_crops":
+			case "harvest":
+				ExecuteHarvest(speaker);
+				break;
+			case "tend_patient":
+			case "tend":
+			case "doctor":
+				ExecuteTend(speaker, listener);
+				break;
+			case "do_research":
+			case "research":
+				ExecuteResearch(speaker);
+				break;
+			default:
+				Log.Warning("[RimTalk-ExpandActions] ActionExecutor: unknown intent name '" + intentName + "'");
+				break;
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ActionExecutor.Execute failed: " + ex.Message + "\n" + ex.StackTrace);
+		}
+	}
+
+	private static void ExecuteDropWeapon(Pawn speaker, Pawn listener)
+	{
+		//IL_004b: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Name name = speaker.Name;
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering disarm: " + (((name != null) ? name.ToStringShort : null) ?? ((Entity)speaker).LabelShort) + " drops their weapon");
+			RimTalkActions.ExecuteDropWeapon(speaker);
+			ShowVisualFeedback(speaker, "[Drops weapon]", new Color(1f, 0.8f, 0.4f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteDropWeapon failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRecruitAgree(Pawn speaker, Pawn listener)
+	{
+		//IL_0091: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (((Thing)speaker).Faction == Faction.OfPlayer)
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " already belongs to the player's colony; no need to recruit");
+				return;
+			}
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No recruiter could be found; recruitment failed");
+					return;
+				}
+				Log.Message("[RimTalk-ExpandActions] Automatically picked recruiter: " + listener.Name.ToStringShort);
+			}
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering recruitment: " + speaker.Name.ToStringShort + " agrees to join");
+			RimTalkActions.ExecuteRecruit(speaker, listener);
+			ShowVisualFeedback(speaker, "[Agrees to join]", Color.green);
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRecruitAgree failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRomanceAccept(Pawn speaker, Pawn listener)
+	{
+		//IL_00d9: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = null;
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] romance_accept ignored: no partner was named (in this build romance is only applied from the debug panel, with a target chosen)");
+					return;
+				}
+				Log.Message("[RimTalk-ExpandActions] Automatically picked romance partner: " + listener.Name.ToStringShort);
+			}
+			if (speaker.relations.DirectRelationExists(PawnRelationDefOf.Lover, listener))
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort + " are already lovers");
+			}
+			else
+			{
+				Log.Message("[RimTalk-ExpandActions] ★ Triggering romance: " + speaker.Name.ToStringShort + " accepts the confession");
+				RimTalkActions.ExecuteRomanceChange(listener, speaker, "new_lover");
+				ShowVisualFeedback(speaker, "[Smitten]", new Color(1f, 0.5f, 0.5f));
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRomanceAccept failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRomanceBreakup(Pawn speaker, Pawn listener)
+	{
+		//IL_00bf: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = null;
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] romance_breakup ignored: no partner was named (in this build a break-up is only applied from the debug panel, with a target chosen)");
+					return;
+				}
+			}
+			if (!speaker.relations.DirectRelationExists(PawnRelationDefOf.Lover, listener))
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort + " are not lovers");
+			}
+			else
+			{
+				Log.Message("[RimTalk-ExpandActions] ★ Triggering break-up: " + speaker.Name.ToStringShort + " breaks up");
+				RimTalkActions.ExecuteRomanceChange(speaker, listener, "breakup");
+				ShowVisualFeedback(speaker, "[Break-up]", new Color(0.7f, 0.7f, 0.7f));
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRomanceBreakup failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteForceRest(Pawn speaker, Pawn listener)
+	{
+		//IL_003b: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering rest: " + speaker.Name.ToStringShort + " goes to rest");
+			RimTalkActions.ExecuteRest(speaker, immediate: false);
+			ShowVisualFeedback(speaker, "[Going to rest]", new Color(0.6f, 0.8f, 1f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteForceRest failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteInspireFight(Pawn speaker, Pawn listener)
+	{
+		//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering combat inspiration: " + speaker.Name.ToStringShort);
+			RimTalkActions.ExecuteInspiration(speaker, "frenzy_shoot");
+			ShowVisualFeedback(speaker, "[Fired up to fight]", new Color(1f, 0.3f, 0.3f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteInspireFight failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteInspireWork(Pawn speaker, Pawn listener)
+	{
+		//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering work inspiration: " + speaker.Name.ToStringShort);
+			RimTalkActions.ExecuteInspiration(speaker, "frenzy_work");
+			ShowVisualFeedback(speaker, "[Fired up to work]", new Color(1f, 0.8f, 0.2f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteInspireWork failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteGiveItem(Pawn speaker, Pawn listener)
+	{
+		//IL_0059: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No recipient could be found; gift failed");
+					return;
+				}
+			}
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering gift: " + speaker.Name.ToStringShort + " gives an item");
+			RimTalkActions.ExecuteGift(speaker, "");
+			ShowVisualFeedback(speaker, "[Gift]", new Color(1f, 0.7f, 1f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteGiveItem failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteSocialDining(Pawn speaker, Pawn listener)
+	{
+		//IL_0060: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No dining partner could be found; action failed");
+					return;
+				}
+			}
+			Log.Message("[RimTalk-ExpandActions] ★ Triggering shared meal: " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort);
+			RimTalkActions.ExecuteSocialDining(speaker, listener);
+			ShowVisualFeedback(speaker, "[Eating together]", new Color(1f, 0.9f, 0.5f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteSocialDining failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteSocialRelax(Pawn speaker, Pawn listener)
+	{
+		//IL_0076: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			List<Pawn> list = new List<Pawn> { speaker };
+			if (listener != null)
+			{
+				list.Add(listener);
+			}
+			else
+			{
+				Pawn val = FindAnyColonist(speaker);
+				if (val != null)
+				{
+					list.Add(val);
+				}
+			}
+			if (list.Count < 2)
+			{
+				Log.Warning("[RimTalk-ExpandActions] Social relaxation needs at least 2 pawns");
+				return;
+			}
+			Log.Message($"[RimTalk-ExpandActions] ★ Triggering social relaxation: {list.Count} pawn(s)");
+			RimTalkActions.ExecuteSocialRelax(speaker, list);
+			ShowVisualFeedback(speaker, "[Relaxing]", new Color(0.5f, 1f, 0.8f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteSocialRelax failed: " + ex.Message);
+		}
+	}
+
+	private static void ShowVisualFeedback(Pawn pawn, string text, Color color)
+	{
+		//IL_000e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0022: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0027: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0033: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0057: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (pawn != null && ((Thing)pawn).Spawned)
+			{
+				MoteMaker.ThrowText(((Thing)pawn).DrawPos + new Vector3(0f, 0f, 0.5f), ((Thing)pawn).Map, text, color, 3.5f);
+				RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+				if (settings != null && settings.enableDetailedLogging)
+				{
+					Log.Message($"[RimTalk-ExpandActions] Showing visual feedback: {text} (colour: {color})");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ShowVisualFeedback failed: " + ex.Message);
+		}
+	}
+
+	private static Pawn FindAnyColonist(Pawn speaker)
+	{
+		//IL_0049: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0050: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (((speaker != null) ? ((Thing)speaker).Map : null) == null)
+			{
+				return null;
+			}
+			Pawn result = null;
+			float num = float.MaxValue;
+			foreach (Pawn item in ((Thing)speaker).Map.mapPawns.FreeColonistsSpawned)
+			{
+				if (IsValidColonistForAction(item, speaker))
+				{
+					float num2 = IntVec3Utility.DistanceTo(((Thing)speaker).Position, ((Thing)item).Position);
+					if (num2 < num)
+					{
+						num = num2;
+						result = item;
+					}
+				}
+			}
+			return result;
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] FindAnyColonist failed: " + ex.Message);
+			return null;
+		}
+	}
+
+	private static void ExecuteChopWood(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteChopWood(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+		}
+	}
+
+	private static void ExecuteMine(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteMine(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to mine]", new Color(0.8f, 0.6f, 0.4f));
+		}
+	}
+
+	private static void ExecuteClean(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteClean(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.6f, 0.8f, 1f));
+		}
+	}
+
+	private static void ExecuteExtinguishFire(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteExtinguishFire(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to fight the fire]", new Color(1f, 0.3f, 0.2f));
+		}
+	}
+
+	private static void ExecuteHaul(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteHaul(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to haul]", new Color(0.9f, 0.9f, 0.4f));
+		}
+	}
+
+	private static void ExecuteRepair(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteRepair(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to repair]", new Color(0.7f, 0.9f, 0.9f));
+		}
+	}
+
+	private static void ExecuteCook(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteCook(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to cook]", new Color(1f, 0.7f, 0.3f));
+		}
+	}
+
+	private static void ExecuteHarvest(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteHarvest(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to harvest]", new Color(0.4f, 0.9f, 0.4f));
+		}
+	}
+
+	private static void ExecuteTend(Pawn speaker, Pawn listener)
+	{
+		//IL_001e: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteTend(speaker, listener))
+		{
+			ShowVisualFeedback(speaker, "[Off to tend]", new Color(0.3f, 1f, 0.8f));
+		}
+	}
+
+	private static void ExecuteResearch(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteResearch(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to research]", new Color(0.6f, 0.6f, 1f));
+		}
+	}
+
+	private static bool IsValidColonistForAction(Pawn colonist, Pawn speaker)
+	{
+		if (colonist == null || colonist == speaker)
+		{
+			return false;
+		}
+		if (colonist.Dead || colonist.Downed)
+		{
+			return false;
+		}
+		if (!((Thing)colonist).Spawned)
+		{
+			return false;
+		}
+		if (colonist.IsPrisoner)
+		{
+			return false;
+		}
+		if (colonist.IsSlaveOfColony)
+		{
+			return false;
+		}
+		if (colonist.InMentalState)
+		{
+			return false;
+		}
+		return true;
+	}
+}

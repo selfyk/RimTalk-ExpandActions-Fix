@@ -1,0 +1,121 @@
+﻿Folder PATH listing for volume Windows-SSD
+Volume serial number is D0DA-B21B
+C:.
+|   LoadFolders.xml
+|   README - English build.txt
+|   tree.txt
+|   
++---1.6
+|   \---Assemblies
+|           RimTalk-ExpandActions.dll
+|           RimTalk-ExpandActions.dll.bak
+|           
++---1.7
+|   |   RimTalk-ExpandActions.dll
+|   |   
+|   \---Assemblies
++---About
+|       About.xml
+|       ModIcon.png
+|       Preview.png
+|       PublishedFileId.txt
+|       
++---Defs
+|   +---InteractionDefs
+|   |       Interaction_LetsTalkEatTogether.xml
+|   |       Interaction_OfferFood.xml
+|   |       
+|   +---JobDefs
+|   |       Jobs_SocialDining.xml
+|   |       
+|   \---ThoughtDefs
+|           Thoughts_SocialDining.xml
+|           
++---Languages
+|   +---ChineseSimplified
+|   |   \---Keyed
+|   |           RimTalkExpandActions.xml
+|   |           
+|   \---English
+|       \---Keyed
+|               RimTalkExpandActions.xml
+|               
+\---Source
+    |   RimTalk-ExpandActions.csproj
+    |   
+    +---bin
+    |   \---Debug
+    |       \---net48
+    +---obj
+    |   |   project.assets.json
+    |   |   project.nuget.cache
+    |   |   RimTalk-ExpandActions.csproj.nuget.dgspec.json
+    |   |   RimTalk-ExpandActions.csproj.nuget.g.props
+    |   |   RimTalk-ExpandActions.csproj.nuget.g.targets
+    |   |   
+    |   \---Debug
+    |       \---net48
+    |               .NETFramework,Version=v4.8.AssemblyAttributes.cs
+    |               RimTalk-ExpandActions.assets.cache
+    |               RimTalk-ExpandActions.csproj.AssemblyReference.cache
+    |               RimTalk-ExpandActions.csproj.CoreCompileInputs.cache
+    |               RimTalk-ExpandActions.csproj.FileListAbsolute.txt
+    |               RimTalk-ExpandActions.csproj.lscache.stamp
+    |               RimTalk-ExpandActions.GeneratedMSBuildEditorConfig.editorconfig
+    |               
+    +---Properties
+    |       AssemblyInfo.cs
+    |       
+    +---RimTalkExpandActions
+    |       RimTalkExpandActionsGameComponent.cs
+    |       RimTalkExpandActionsMod.cs
+    |       RimTalkExpandActionsSettings.cs
+    |       
+    +---RimTalkExpandActions.Memory
+    |       AIResponsePostProcessor.cs
+    |       
+    +---RimTalkExpandActions.Memory.Actions
+    |       RimTalkActions.cs
+    |       WorkActionsUtility.cs
+    |       
+    +---RimTalkExpandActions.Memory.AI
+    |       ActionExecutor.cs
+    |       DialogueTriggerTracker.cs
+    |       LLMActionTrigger.cs
+    |       LLMTagParser.cs
+    |       ParseResult.cs
+    |       SmartPreInjector.cs
+    |       StructuredActionCall.cs
+    |       TagType.cs
+    |       
+    +---RimTalkExpandActions.Memory.Utils
+    |       BehaviorRuleContents.cs
+    |       RuleDefinition.cs
+    |       
+    +---RimTalkExpandActions.Patches
+    |       JobTriggerPatch.cs
+    |       ManualLLMTrigger.cs
+    |       PawnContextMenuPatch.cs
+    |       RimTalkBridge.cs
+    |       RimTalkCooldownBypass.cs
+    |       SocialDiningPatches.cs
+    |       
+    +---RimTalkExpandActions.SocialDining
+    |       CompProperties_SharedFoodTracker.cs
+    |       FoodSharingUtility.cs
+    |       InteractionWorker_LetsTalkEatTogether.cs
+    |       InteractionWorker_OfferFood.cs
+    |       JobDriver_SocialDine.cs
+    |       SharedFoodTracker.cs
+    |       SocialDiningDefOf.cs
+    |       
+    +---RimTalkExpandActions.Testing
+    |       AutomatedActionTestRunner.cs
+    |       
+    +---RimTalkExpandActions.UI
+    |       Window_ActionDebug.cs
+    |       Window_JobTriggerSettings.cs
+    |       
+    \---RimTalkExpandActions.Visual
+            TalkingHeadAnimator.cs
+            

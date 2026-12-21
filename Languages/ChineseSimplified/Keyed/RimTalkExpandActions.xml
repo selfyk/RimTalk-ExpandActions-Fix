@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <!-- 模组设置 -->
+  <RimTalk_ExpandActions_SettingsTitle>RimTalk 行为扩展设置</RimTalk_ExpandActions_SettingsTitle>
+  <RimTalk_ExpandActions_EnableActions>启用动作执行</RimTalk_ExpandActions_EnableActions>
+  <RimTalk_ExpandActions_EnableActionsDesc>允许 AI 根据对话内容执行游戏内动作（如招募、投降、休息等）。</RimTalk_ExpandActions_EnableActionsDesc>
+  
+  <!-- 行为规则提示词 (用于 LLM 引导) -->
+  <RimTalk_ExpandActions_Rule_Recruit>【规则-招募】当与对方达成一致并明确同意加入殖民地时，请在回复末尾附带：&lt;action name="recruit_agree"/&gt; 或 &lt;intent&gt;recruit_agree&lt;/intent&gt;。如拒绝，请勿添加任何动作标签。</RimTalk_ExpandActions_Rule_Recruit>
+  <RimTalk_ExpandActions_Rule_Romance>【规则-恋爱】当接受对方表白或建立恋爱关系时，请在回复末尾附带：&lt;action name="romance_accept"/&gt;。若提出分手，附带：&lt;action name="romance_breakup"/&gt;。</RimTalk_ExpandActions_Rule_Romance>
+  <RimTalk_ExpandActions_Rule_Surrender>【规则-放下武器】当决定放弃抵抗或交出武器时，请在回复末尾附带：&lt;action name="drop_weapon"/&gt;。</RimTalk_ExpandActions_Rule_Surrender>
+  <RimTalk_ExpandActions_Rule_SocialDining>【规则-社交共餐】当同意或邀请对方一起进餐时，请在回复末尾附带：&lt;action name="social_dining"/&gt;。</RimTalk_ExpandActions_Rule_SocialDining>
+  <RimTalk_ExpandActions_Rule_SocialRelax>【规则-社交放松】当与对方一同娱乐、闲聊放松时，请在回复末尾附带：&lt;action name="social_relax"/&gt;。</RimTalk_ExpandActions_Rule_SocialRelax>
+  <RimTalk_ExpandActions_Rule_Rest>【规则-休息】当感到精疲力竭需要立即躺下休息时，请在回复末尾附带：&lt;action name="force_rest"/&gt;。</RimTalk_ExpandActions_Rule_Rest>
+  <RimTalk_ExpandActions_Rule_InspirationFight>【规则-战斗激励】当鼓舞对方产生战斗斗志时，请在回复末尾附带：&lt;action name="inspire_fight"/&gt;。</RimTalk_ExpandActions_Rule_InspirationFight>
+  <RimTalk_ExpandActions_Rule_InspirationWork>【规则-工作激励】当鼓舞对方提高工作积极性时，请在回复末尾附带：&lt;action name="inspire_work"/&gt;。</RimTalk_ExpandActions_Rule_InspirationWork>
+  <RimTalk_ExpandActions_Rule_Gift>【规则-赠送物品】当决定赠送随身物品给对方时，请在回复末尾附带：&lt;action name="give_item"/&gt;。</RimTalk_ExpandActions_Rule_Gift>
+  <RimTalk_ExpandActions_Rule_ChopWood>【规则-砍树】当你同意去砍树/伐木/采木时，请在回复末尾附带：&lt;action name="chop_wood"/&gt;。</RimTalk_ExpandActions_Rule_ChopWood>
+  <RimTalk_ExpandActions_Rule_Mine>【规则-采矿】当你同意去挖矿/采石/开采时，请在回复末尾附带：&lt;action name="mine_rock"/&gt;。</RimTalk_ExpandActions_Rule_Mine>
+  <RimTalk_ExpandActions_Rule_Clean>【规则-打扫】当你同意去打扫卫生/清理污渍时，请在回复末尾附带：&lt;action name="clean_filth"/&gt;。</RimTalk_ExpandActions_Rule_Clean>
+  <RimTalk_ExpandActions_Rule_ExtinguishFire>【规则-灭火】当你前往灭火/救火时，请在回复末尾附带：&lt;action name="extinguish_fire"/&gt;。</RimTalk_ExpandActions_Rule_ExtinguishFire>
+  <RimTalk_ExpandActions_Rule_Haul>【规则-搬运】当你同意去搬运物品/整理物资时，请在回复末尾附带：&lt;action name="haul_items"/&gt;。</RimTalk_ExpandActions_Rule_Haul>
+  <RimTalk_ExpandActions_Rule_Repair>【规则-修理】当你同意去维修建筑/修补设施时，请在回复末尾附带：&lt;action name="repair_building"/&gt;。</RimTalk_ExpandActions_Rule_Repair>
+  <RimTalk_ExpandActions_Rule_Cook>【规则-烹饪】当你同意去炉灶做饭/烧菜时，请在回复末尾附带：&lt;action name="cook_meal"/&gt;。</RimTalk_ExpandActions_Rule_Cook>
+  <RimTalk_ExpandActions_Rule_Harvest>【规则-收获】当你同意去收割庄稼/采摘作物时，请在回复末尾附带：&lt;action name="harvest_crops"/&gt;。</RimTalk_ExpandActions_Rule_Harvest>
+  <RimTalk_ExpandActions_Rule_Tend>【规则-医治】当你同意去照顾/治疗伤员时，请在回复末尾附带：&lt;action name="tend_patient"/&gt;。</RimTalk_ExpandActions_Rule_Tend>
+  <RimTalk_ExpandActions_Rule_Research>【规则-科研】当你同意去研究台进行科研探索时，请在回复末尾附带：&lt;action name="do_research"/&gt;。</RimTalk_ExpandActions_Rule_Research>
+
+  <!-- 游戏内动作反馈与飘字 -->
+  <RimTalk_ExpandActions_RecruitSuccess>{0} 同意加入殖民地！</RimTalk_ExpandActions_RecruitSuccess>
+  <RimTalk_ExpandActions_RecruitFailed>{0} 拒绝了加入邀请。</RimTalk_ExpandActions_RecruitFailed>
+  <RimTalk_ExpandActions_RomanceSuccess>{0} 接受了表白！</RimTalk_ExpandActions_RomanceSuccess>
+  <RimTalk_ExpandActions_RomanceBreakup>{0} 与对方分手了。</RimTalk_ExpandActions_RomanceBreakup>
+  <RimTalk_ExpandActions_DropWeapon>{0} 放下了手中的武器！</RimTalk_ExpandActions_DropWeapon>
+  <RimTalk_ExpandActions_SocialDiningStart>{0} 与 {1} 正在一起共餐。</RimTalk_ExpandActions_SocialDiningStart>
+  <RimTalk_ExpandActions_ForceRest>{0} 感到疲惫，前往休息。</RimTalk_ExpandActions_ForceRest>
+  <RimTalk_ExpandActions_InspirationFight>{0} 获得了战斗狂热灵感！</RimTalk_ExpandActions_InspirationFight>
+  <RimTalk_ExpandActions_InspirationWork>{0} 获得了工作狂热灵感！</RimTalk_ExpandActions_InspirationWork>
+</LanguageData>
