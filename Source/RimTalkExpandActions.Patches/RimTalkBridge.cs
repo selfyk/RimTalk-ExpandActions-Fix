@@ -115,10 +115,6 @@ public static class RimTalkBridge
 					AccessTools.Property(respType, "Speaker")?.GetValue(response, null) as Pawn ??
 					AccessTools.Property(respType, "Initiator")?.GetValue(response, null) as Pawn;
 
-				if (settings != null && settings.enableDetailedLogging)
-				{
-					Log.Message($"[RimTalkBridge DEBUG] Pawn={pawn?.LabelShort ?? "null"} | Type={respType.Name} | RawText={text}");
-				}
 				if (pawn == null)
 				{
 					var props = string.Join(", ", respType.GetProperties().Select(p => p.Name));
