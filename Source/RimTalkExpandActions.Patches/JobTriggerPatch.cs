@@ -31,6 +31,8 @@ public static class JobTriggerPatch
 	private static int lastTriggerListHash = 0;
 
 	private static readonly Dictionary<int, int> pawnLastTriggerTick = new Dictionary<int, int>();
+	private static object lastServiceInstance;
+	private static object lastTalkRequest;
 
 	private const int TRIGGER_COOLDOWN_TICKS = 2500;
 
@@ -221,12 +223,44 @@ public static class JobTriggerPatch
 		}
 		catch (Exception ex)
 		{
-			RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
-			if (settings != null && settings.enableDetailedLogging)
+			RimTalkExpandActionsSettings settings2 = RimTalkExpandActionsMod.Settings;
+			if (settings2 != null && settings2.enableDetailedLogging)
 			{
-				Log.Warning("[RimTalk-ExpandActions] JobTriggerPatch error: " + ex.Message);
+				bool isStatic = generateTalkMethod?.IsStatic ?? false;
+				string detail = ex is TargetInvocationException tie && tie.InnerException != null
+					? tie.InnerException.Message
+					: ex.Message;
+
+				Log.Warning(
+					$"[RimTalk-ExpandActions] Failed to trigger dialogue: {detail} " +
+					$"(IsStatic={isStatic}, serviceNull={lastServiceInstance == null}, reqNull={lastTalkRequest == null})"
+				);
 			}
 		}
+	}
+
+	private static object GetTalkServiceInstance()
+	{
+		if (talkServiceType == null)
+		{
+			return null;
+		}
+
+		PropertyInfo instanceProp = AccessTools.Property(talkServiceType, "Instance");
+		if (instanceProp != null && instanceProp.GetMethod != null && instanceProp.GetMethod.IsStatic)
+		{
+			return instanceProp.GetValue(null);
+		}
+
+		FieldInfo instanceField = AccessTools.Field(talkServiceType, "Instance")
+			?? AccessTools.Field(talkServiceType, "instance")
+			?? AccessTools.Field(talkServiceType, "_instance");
+		if (instanceField != null && instanceField.IsStatic)
+		{
+			return instanceField.GetValue(null);
+		}
+
+		return null;
 	}
 
 	private static bool TriggerTalkViaReflection(Pawn pawn, Pawn target, Job job)
@@ -243,9 +277,12 @@ public static class JobTriggerPatch
 				RimTalkCooldownBypass.ResetPawnTalkState(target);
 			}
 			object obj = talkRequestConstructor.Invoke(new object[4] { "", pawn, target, talkTypeUser });
-			if (obj != null)
+			object talkServiceInstance = generateTalkMethod.IsStatic ? null : GetTalkServiceInstance();
+			lastServiceInstance = talkServiceInstance;
+			lastTalkRequest = obj;
+			if (obj != null && (generateTalkMethod.IsStatic || talkServiceInstance != null))
 			{
-				generateTalkMethod.Invoke(null, new object[1] { obj });
+				generateTalkMethod.Invoke(talkServiceInstance, new object[1] { obj });
 				RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
 				if (settings != null && settings.enableDetailedLogging)
 				{
@@ -259,7 +296,15 @@ public static class JobTriggerPatch
 			RimTalkExpandActionsSettings settings2 = RimTalkExpandActionsMod.Settings;
 			if (settings2 != null && settings2.enableDetailedLogging)
 			{
-				Log.Warning("[RimTalk-ExpandActions] Failed to trigger dialogue: " + ex.Message);
+				bool isStatic = generateTalkMethod?.IsStatic ?? false;
+				string detail = ex is TargetInvocationException tie && tie.InnerException != null
+					? tie.InnerException.Message
+					: ex.Message;
+
+				Log.Warning(
+					$"[RimTalk-ExpandActions] Failed to trigger dialogue: {detail} " +
+					$"(IsStatic={isStatic}, serviceNull={lastServiceInstance == null}, reqNull={lastTalkRequest == null})"
+				);
 			}
 		}
 		return false;

@@ -152,12 +152,21 @@ public static class WorkActionsUtility
 
 		if (targetFilth != null)
 		{
-			Job job = JobMaker.MakeJob(JobDefOf.Clean, targetFilth);
+			Job job = JobMaker.MakeJob(JobDefOf.Clean);
+			job.AddQueuedTarget(TargetIndex.A, targetFilth);
 			if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
 			{
 				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to clean: {targetFilth.Label}");
 				return true;
 			}
+
+			// Log and notify when a valid filth target was found but the job was rejected.
+			Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} could not start cleaning job for {targetFilth.Label}.");
+			Messages.Message(
+				$"{pawn.LabelShort} could not start cleaning {targetFilth.Label}.",
+				pawn,
+				MessageTypeDefOf.RejectInput,
+				false);
 		}
 		else
 		{
@@ -240,6 +249,24 @@ public static class WorkActionsUtility
 					Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
 					return true;
 				}
+
+				// Log and notify when the hauling job was created but rejected by the pawn's job tracker.
+				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} could not start hauling job for {targetItem.Label}.");
+				Messages.Message(
+					$"{pawn.LabelShort} could not start hauling {targetItem.Label}.",
+					pawn,
+					MessageTypeDefOf.RejectInput,
+					false);
+			}
+			else
+			{
+				// Log and notify when no valid storage destination was found for the item.
+				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} found {targetItem.Label}, but HaulToStorageJob returned null (no valid storage?).");
+				Messages.Message(
+					$"{pawn.LabelShort} has nowhere valid to store {targetItem.Label}.",
+					pawn,
+					MessageTypeDefOf.RejectInput,
+					false);
 			}
 		}
 		else

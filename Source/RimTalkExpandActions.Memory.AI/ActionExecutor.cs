@@ -277,7 +277,9 @@ public static class ActionExecutor
 			int pawnId = speaker.thingIDNumber;
 			if (_lastInspireFightTickByPawn.TryGetValue(pawnId, out int lastTick) && now - lastTick < InspireFightCooldownTicks)
 			{
+				// Notify player visually when inspire_fight is blocked by cooldown.
 				Log.Message($"[RimTalk-ExpandActions] Skipped inspire_fight for {speaker.Name.ToStringShort} (on cooldown)");
+				ShowVisualFeedback(speaker, "[Inspire on cooldown]", new Color(0.8f, 0.8f, 0.4f));
 				return;
 			}
 			_lastInspireFightTickByPawn[pawnId] = now;
@@ -466,10 +468,14 @@ public static class ActionExecutor
 
 	private static void ExecuteClean(Pawn speaker)
 	{
-		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		// Show feedback for both success and failure so silent skips are visible.
 		if (WorkActionsUtility.ExecuteClean(speaker))
 		{
 			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.6f, 0.8f, 1f));
+		}
+		else
+		{
+			ShowVisualFeedback(speaker, "[Clean skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
 		}
 	}
 
@@ -484,10 +490,14 @@ public static class ActionExecutor
 
 	private static void ExecuteHaul(Pawn speaker)
 	{
-		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		// Show feedback for both success and failure so silent skips are visible.
 		if (WorkActionsUtility.ExecuteHaul(speaker))
 		{
 			ShowVisualFeedback(speaker, "[Off to haul]", new Color(0.9f, 0.9f, 0.4f));
+		}
+		else
+		{
+			ShowVisualFeedback(speaker, "[Haul skipped: failed]", new Color(1f, 0.4f, 0.4f));
 		}
 	}
 
