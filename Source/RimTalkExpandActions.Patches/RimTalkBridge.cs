@@ -69,14 +69,10 @@ public static class RimTalkBridge
 				Log.Message("[RimTalk-ExpandActions] RimTalk was not detected; the dialogue-to-action bridge is skipped");
 				return false;
 			}
-			targetMethod = AccessTools.Method(rimTalkServiceType, "GetTalk", new Type[1] { typeof(Pawn) }, (Type[])null);
+			targetMethod = AccessTools.Method(rimTalkServiceType, "AddResponsesToHistory", (Type[])null, (Type[])null);
 			if (targetMethod == null)
 			{
-				targetMethod = AccessTools.Method(rimTalkServiceType, "GetTalk", (Type[])null, (Type[])null);
-			}
-			if (targetMethod == null)
-			{
-				Log.Warning("[RimTalk-ExpandActions] RimTalk.TalkService.GetTalk method not found");
+				Log.Warning("[RimTalk-ExpandActions] RimTalk.Service.TalkService.AddResponsesToHistory method not found");
 				return false;
 			}
 			isRimTalkAvailable = true;
@@ -95,99 +91,44 @@ public static class RimTalkBridge
 		return targetMethod;
 	}
 
-	private static void Postfix(Pawn pawn, ref string __result)
-	{
-		try
-		{
-			if (string.IsNullOrEmpty(__result) || pawn == null)
-			{
-				return;
-			}
-			TalkingHeadAnimator.MarkSpeaking(pawn);
-			SmartPreInjector.EnsureRegistered();
-			string text = __result;
-			bool flag = false;
-			RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
-			if (settings != null && settings.enableDetailedLogging)
-			{
-				string[] array = new string[5] { "[RimTalkBridge] Intercepted AI reply (", null, null, null, null };
-				Name name = pawn.Name;
-				array[1] = ((name != null) ? name.ToStringShort : null) ?? "unknown";
-				array[2] = "): ";
-				array[3] = text.Substring(0, Math.Min(80, text.Length));
-				array[4] = "...";
-				Log.Message(string.Concat(array));
-			}
-			bool hasActionTag = false;
-			string text2 = "none";
-			bool isBlockedBySetting = false;
-			bool executionSuccess = false;
-			string executionMessage = "";
-			LLMTagParser.ParseResult parseResult = LLMTagParser.Parse(__result);
-			if ((parseResult == null || !parseResult.Success) && !string.IsNullOrEmpty(_lastStreamActionTag))
-			{
-				string text3 = ConsumeStreamActionTag();
-				if (!string.IsNullOrEmpty(text3))
-				{
-					parseResult = LLMTagParser.Parse(text3);
-				}
-			}
-			if (parseResult != null && parseResult.Success)
-			{
-				hasActionTag = true;
-				text2 = parseResult.TagValue;
-				RimTalkExpandActionsSettings settings2 = RimTalkExpandActionsMod.Settings;
-				if (settings2 != null && settings2.enableDetailedLogging)
-				{
-					Log.Message($"[RimTalkBridge] ★ Action tag found in the AI reply: <{parseResult.TagType}>{parseResult.TagValue}</{parseResult.TagType}>");
-				}
-				if (RimTalkExpandActionsMod.Settings != null && !RimTalkExpandActionsMod.Settings.IsActionEnabled(text2))
-				{
-					isBlockedBySetting = true;
-					executionMessage = "Action '" + text2 + "' is disabled in the settings";
-				}
-				else
-				{
-					LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, null);
-					executionSuccess = triggerResult.Success;
-					executionMessage = triggerResult.Message;
-					if (triggerResult.Success)
-					{
-						Log.Message("[RimTalkBridge] ★ AI action executed: " + triggerResult.Message);
-					}
-					else
-					{
-						Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message);
-					}
-				}
-				__result = LLMTagParser.RemoveTags(__result);
-				flag = true;
-			}
-			else if (LLMTagParser.ContainsTag(__result))
-			{
-				__result = LLMTagParser.RemoveTags(__result);
-				flag = true;
-			}
-			if (__result.Contains("{\"action\"") || __result.Contains("{ \"action\""))
-			{
-				string text4 = AIResponsePostProcessor.ProcessActionResponse(__result, pawn, null);
-				__result = text4;
-				flag = true;
-			}
-			DialogueTriggerTracker.Record(pawn, null, text, __result, hasActionTag, text2, isBlockedBySetting, executionSuccess, executionMessage);
-			if (flag)
-			{
-				RimTalkExpandActionsSettings settings3 = RimTalkExpandActionsMod.Settings;
-				if (settings3 != null && settings3.enableDetailedLogging)
-				{
-					Log.Message("[RimTalkBridge] Text cleaned: \"" + __result + "\"");
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			Log.Error("[RimTalkBridge] Error while handling the intercepted dialogue: " + ex.Message + "\n" + ex.StackTrace);
-		}
+	private static void Postfix(object[] __args)
+    {
+        try
+        {
+            if (__args == null || __args.Length == 0 || __args[0] is not System.Collections.IList responses)
+            {
+                return;
+            }
+            RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+            foreach (object response in responses)
+            {
+                if (response == null) { continue; }
+                var textProp = AccessTools.Property(response.GetType(), "Text");
+                string text = textProp?.GetValue(response, null) as string;
+                if (string.IsNullOrEmpty(text)) { continue; }
+                Pawn pawn = AccessTools.Property(response.GetType(), "TargetPawn")?.GetValue(response, null) as Pawn;
+                if (pawn == null) { continue; }
+                TalkingHeadAnimator.MarkSpeaking(pawn);
+                SmartPreInjector.EnsureRegistered();
+                LLMTagParser.ParseResult parseResult = LLMTagParser.Parse(text);
+                if (parseResult != null && parseResult.Success)
+                {
+                    string actionTag = parseResult.TagValue;
+                    if (settings == null || settings.IsActionEnabled(actionTag))
+                    {
+                        LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, null);
+                        if (triggerResult.Success) { Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message); }
+                        else { Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message); }
+                    }
+                }
+                string cleaned = LLMTagParser.RemoveTags(text);
+                if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[RimTalkBridge] Error while handling intercepted responses: " + ex.Message + "\n" + ex.StackTrace);
+        }
 	}
 
 	public static void ApplyLogCleaningPatches(Harmony harmony)

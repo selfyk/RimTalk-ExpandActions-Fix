@@ -232,10 +232,14 @@ public static class WorkActionsUtility
 		if (targetItem != null)
 		{
 			Job job = HaulAIUtility.HaulToStorageJob(pawn, targetItem, true);
-			if (job != null && pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
+			if (job != null)
 			{
-				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
-				return true;
+				InterruptSleepIfNeeded(pawn);
+				if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
+				{
+					Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
+					return true;
+				}
 			}
 		}
 		else
@@ -248,6 +252,23 @@ public static class WorkActionsUtility
 		}
 
 		return false;
+	}
+
+	private static void InterruptSleepIfNeeded(Pawn pawn)
+	{
+		Job curJob = pawn?.jobs?.curJob;
+		if (curJob == null)
+		{
+			return;
+		}
+
+		bool isSleeping = curJob.def == JobDefOf.LayDown
+			|| pawn.jobs.curDriver is JobDriver_LayDown;
+
+		if (isSleeping)
+		{
+			pawn.jobs.EndCurrentJob(JobCondition.InterruptForced, false, true);
+		}
 	}
 
 	public static bool ExecuteRepair(Pawn pawn)

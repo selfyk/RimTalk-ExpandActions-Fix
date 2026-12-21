@@ -1,0 +1,48 @@
+﻿=== PLAYER.LOG PATH ===
+C:\Users\selfy\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\Player.log
+=== EXECUTE HAUL ===
+	}
+
+	public static bool ExecuteHaul(Pawn pawn)
+	{
+		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
+		{
+			return false;
+		}
+
+		Thing targetItem = GenClosest.ClosestThingReachable(
+			pawn.Position,
+			pawn.Map,
+			ThingRequest.ForGroup(ThingRequestGroup.HaulableEver),
+			PathEndMode.ClosestTouch,
+			TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
+			DefaultSearchRadius,
+			t => !ForbidUtility.IsForbidden(t, pawn)
+				&& !StoreUtility.IsInValidStorage(t)
+				&& ReservationUtility.CanReserve(pawn, t, 1, -1, null, false)
+				&& HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, false));
+
+		if (targetItem != null)
+		{
+			Job job = HaulAIUtility.HaulToStorageJob(pawn, targetItem, true);
+			if (job != null && pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
+			{
+				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
+				return true;
+			}
+		}
+		else
+		{
+			Messages.Message(
+				$"{pawn.LabelShort} found nothing that needs hauling nearby.",
+				pawn,
+				MessageTypeDefOf.RejectInput,
+				false);
+		}
+
+		return false;
+	}
+
+	public static bool ExecuteRepair(Pawn pawn)
+	{
+		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)

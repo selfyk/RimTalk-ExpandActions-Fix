@@ -1,0 +1,1396 @@
+﻿=== CSPROJ ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Output DLL name for RimWorld 1.7 -->
+    <AssemblyName>RimTalk-ExpandActions</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Write compiled DLL directly into the 1.7 Assemblies folder -->
+    <OutputPath>..\1.7\Assemblies\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core RimWorld & Unity references (do not copy into mod folder) -->
+    <Reference Include="Assembly-CSharp">
+      <HintPath>C:\Program Files (x86)\Steam\steamapps\common\RimWorld\Assembly-CSharp.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityStubs">
+      <HintPath>C:\Program Files (x86)\Steam\steamapps\common\RimWorld\UnityStubs.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <!-- Harmony & RimTalk Workshop references -->
+    <Reference Include="0Harmony">
+      <HintPath>C:\Program Files (x86)\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+	<Reference Include="RimTalk">
+      <HintPath>C:\Program Files (x86)\Steam\steamapps\workshop\content\294100\3551203752\1.6\Assemblies\RimTalk.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+</Project>
+
+=== LLMTagParser.cs ===
+using System;
+using System.Text.RegularExpressions;
+
+namespace RimTalkExpandActions.Memory.AI;
+
+public static class LLMTagParser
+{
+	public class ParseResult : RimTalkExpandActions.Memory.AI.ParseResult
+	{
+	}
+
+	private static readonly Regex ModernActionRegex = new Regex("<action\\s+([^>]+?)\\s*(?:/>|>(.*?)</action>)", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
+
+	private static readonly Regex AttributeRegex = new Regex("([a-zA-Z0-9_\\-]+)\\s*=\\s*[\"']([^\"']*)[\"']", RegexOptions.Compiled);
+
+	private static readonly Regex LegacyIntentRegex = new Regex("<intent>([\\s\\S]*?)</intent>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	private static readonly Regex LegacySimpleActionRegex = new Regex("<(?:action|act)>\\s*([a-zA-Z0-9_\\-]+)\\s*</(?:action|act)>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	private static readonly Regex LegacyActAttrRegex = new Regex("<act\\s+([^>]+?)\\s*(?:/>|>(.*?)</act>)", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
+
+	private static readonly Regex StrayTagRegex = new Regex("</?\\s*(?:action|act|intent)\\b[^>]*>?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	private static readonly Regex ComplexJsonActionRegex = new Regex("\\{[^{}]*?\"(?:action|intent)\"\\s*:\\s*\"([a-zA-Z0-9_\\-]+)\"[^{}]*?\\}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	private static readonly Regex JsonActionRegex = new Regex("\"(?:action|intent)\"\\s*:\\s*\"([a-zA-Z0-9_\\-]+)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	public static bool IsValidTagValue(TagType tagType, string tagValue)
+	{
+		if (string.IsNullOrEmpty(tagValue))
+		{
+			return false;
+		}
+		if (tagValue == "none")
+		{
+			return true;
+		}
+		return !string.IsNullOrEmpty(NormalizeActionCall(new StructuredActionCall
+		{
+			ActionName = tagValue
+		}).ActionName);
+	}
+
+	public static ParseResult Parse(string responseText)
+	{
+		StructuredActionCall structuredActionCall = ParseActionCall(responseText);
+		if (structuredActionCall != null && structuredActionCall.IsValid)
+		{
+			return new ParseResult
+			{
+				Success = true,
+				TagType = TagType.Action,
+				TagValue = structuredActionCall.ActionName,
+				OriginalTag = structuredActionCall.RawMatch,
+				CleanedResponse = CleanResponse(responseText),
+				Attributes = structuredActionCall.Arguments
+			};
+		}
+		return new ParseResult
+		{
+			Success = false,
+			CleanedResponse = responseText
+		};
+	}
+
+	public static StructuredActionCall ParseActionCall(string responseText)
+	{
+		if (string.IsNullOrWhiteSpace(responseText))
+		{
+			return null;
+		}
+		Match match = ModernActionRegex.Match(responseText);
+		if (match.Success)
+		{
+			StructuredActionCall structuredActionCall = new StructuredActionCall
+			{
+				RawMatch = match.Value
+			};
+			string value = match.Groups[1].Value;
+			foreach (Match item in AttributeRegex.Matches(value))
+			{
+				string value2 = item.Groups[1].Value;
+				string value3 = item.Groups[2].Value;
+				if (value2.Equals("name", StringComparison.OrdinalIgnoreCase) || value2.Equals("type", StringComparison.OrdinalIgnoreCase) || value2.Equals("id", StringComparison.OrdinalIgnoreCase))
+				{
+					structuredActionCall.ActionName = value3.Trim().ToLowerInvariant();
+				}
+				else
+				{
+					structuredActionCall.Arguments[value2] = value3;
+				}
+			}
+			if (string.IsNullOrEmpty(structuredActionCall.ActionName) && match.Groups.Count > 2)
+			{
+				string text = match.Groups[2].Value.Trim().ToLowerInvariant();
+				if (!string.IsNullOrEmpty(text) && !text.Contains("<"))
+				{
+					structuredActionCall.ActionName = text;
+				}
+			}
+			if (!string.IsNullOrEmpty(structuredActionCall.ActionName))
+			{
+				return NormalizeActionCall(structuredActionCall);
+			}
+		}
+		Match match3 = LegacyIntentRegex.Match(responseText);
+		if (match3.Success)
+		{
+			string actionName = match3.Groups[1].Value.Trim().ToLowerInvariant();
+			return NormalizeActionCall(new StructuredActionCall
+			{
+				ActionName = actionName,
+				RawMatch = match3.Value
+			});
+		}
+		Match match4 = LegacyActAttrRegex.Match(responseText);
+		if (match4.Success)
+		{
+			StructuredActionCall structuredActionCall2 = new StructuredActionCall
+			{
+				RawMatch = match4.Value
+			};
+			foreach (Match item2 in AttributeRegex.Matches(match4.Groups[1].Value))
+			{
+				string value4 = item2.Groups[1].Value;
+				string value5 = item2.Groups[2].Value;
+				if (value4.Equals("name", StringComparison.OrdinalIgnoreCase) || value4.Equals("type", StringComparison.OrdinalIgnoreCase) || value4.Equals("id", StringComparison.OrdinalIgnoreCase))
+				{
+					structuredActionCall2.ActionName = value5.Trim().ToLowerInvariant();
+				}
+				else
+				{
+					structuredActionCall2.Arguments[value4] = value5;
+				}
+			}
+			if (string.IsNullOrEmpty(structuredActionCall2.ActionName) && match4.Groups.Count > 2)
+			{
+				string text2 = match4.Groups[2].Value.Trim().ToLowerInvariant();
+				if (!string.IsNullOrEmpty(text2) && !text2.Contains("<"))
+				{
+					structuredActionCall2.ActionName = text2;
+				}
+			}
+			if (!string.IsNullOrEmpty(structuredActionCall2.ActionName))
+			{
+				return NormalizeActionCall(structuredActionCall2);
+			}
+		}
+		Match match6 = LegacySimpleActionRegex.Match(responseText);
+		if (match6.Success)
+		{
+			string actionName2 = match6.Groups[1].Value.Trim().ToLowerInvariant();
+			return NormalizeActionCall(new StructuredActionCall
+			{
+				ActionName = actionName2,
+				RawMatch = match6.Value
+			});
+		}
+		Match match7 = JsonActionRegex.Match(responseText);
+		if (match7.Success)
+		{
+			string actionName3 = match7.Groups[1].Value.Trim().ToLowerInvariant();
+			return NormalizeActionCall(new StructuredActionCall
+			{
+				ActionName = actionName3,
+				RawMatch = match7.Value
+			});
+		}
+		return null;
+	}
+
+	public static string ParseTag(string responseText)
+	{
+		return ParseActionCall(responseText)?.ActionName;
+	}
+
+	public static bool ContainsTag(string text)
+	{
+		return ParseActionCall(text) != null;
+	}
+
+	public static string RemoveTags(string text)
+	{
+		return CleanResponse(text);
+	}
+
+	public static string CleanResponse(string responseText)
+	{
+		if (string.IsNullOrWhiteSpace(responseText))
+		{
+			return responseText;
+		}
+		string input = ModernActionRegex.Replace(responseText, "");
+		input = LegacyActAttrRegex.Replace(input, "");
+		input = LegacyIntentRegex.Replace(input, "");
+		input = LegacySimpleActionRegex.Replace(input, "");
+		input = ComplexJsonActionRegex.Replace(input, "");
+		input = JsonActionRegex.Replace(input, "");
+		input = StrayTagRegex.Replace(input, "");
+		input = Regex.Replace(input, "^\\s*\\}|\\}\\s*$", "");
+		return input.Trim();
+	}
+
+	private static StructuredActionCall NormalizeActionCall(StructuredActionCall call)
+	{
+		if (call == null || string.IsNullOrEmpty(call.ActionName))
+		{
+			return call;
+		}
+		switch (call.ActionName.ToLowerInvariant())
+		{
+		case "recruit":
+		case "recruit_agree":
+		case "join":
+		case "join_colony":
+			call.ActionName = "recruit_agree";
+			break;
+		case "romance":
+		case "accept_romance":
+		case "romance_accept":
+			call.ActionName = "romance_accept";
+			break;
+		case "breakup":
+		case "romance_breakup":
+			call.ActionName = "romance_breakup";
+			break;
+		case "drop_weapon":
+		case "surrender":
+		case "dropweapon":
+			call.ActionName = "drop_weapon";
+			break;
+		case "social_dining":
+		case "dine":
+		case "social_dine":
+		case "eat_together":
+			call.ActionName = "social_dining";
+			break;
+		case "hangout":
+		case "social_relax":
+		case "relax":
+			call.ActionName = "social_relax";
+			break;
+		case "rest":
+		case "force_rest":
+		case "sleep":
+			call.ActionName = "force_rest";
+			break;
+		case "inspire_fight":
+		case "inspiration_fight":
+			call.ActionName = "inspire_fight";
+			break;
+		case "inspire_work":
+		case "inspiration_work":
+			call.ActionName = "inspire_work";
+			break;
+		case "gift":
+		case "give_item":
+			call.ActionName = "give_item";
+			break;
+		case "logging":
+		case "chop_wood":
+		case "cut_plants":
+		case "cut_tree":
+		case "chopwood":
+			call.ActionName = "chop_wood";
+			break;
+		case "mine":
+		case "mine_rock":
+		case "miner":
+		case "mining":
+			call.ActionName = "mine_rock";
+			break;
+		case "clean_filth":
+		case "clean":
+		case "sweep":
+		case "cleaning":
+			call.ActionName = "clean_filth";
+			break;
+		case "extinguish_fire":
+		case "firefight":
+		case "extinguish":
+		case "put_out_fire":
+			call.ActionName = "extinguish_fire";
+			break;
+		case "hauling":
+		case "haul":
+		case "haul_items":
+		case "carry":
+			call.ActionName = "haul_items";
+			break;
+		case "maintenance":
+		case "repair_building":
+		case "repair":
+		case "fix":
+			call.ActionName = "repair_building";
+			break;
+		case "cooking":
+		case "cook":
+		case "make_food":
+		case "cook_meal":
+			call.ActionName = "cook_meal";
+			break;
+		case "harvest":
+		case "harvest_crops":
+		case "harvesting":
+		case "gather":
+			call.ActionName = "harvest_crops";
+			break;
+		case "medical":
+		case "heal":
+		case "tend":
+		case "tend_patient":
+		case "doctor":
+			call.ActionName = "tend_patient";
+			break;
+		case "do_research":
+		case "study":
+		case "research":
+			call.ActionName = "do_research";
+			break;
+		case "none":
+		case "null":
+			call.ActionName = "none";
+			break;
+		}
+		return call;
+	}
+}
+
+=== RimTalkBridge.cs ===
+using System;
+using System.Reflection;
+using HarmonyLib;
+using RimTalkExpandActions.Memory;
+using RimTalkExpandActions.Memory.AI;
+using RimTalkExpandActions.Visual;
+using Verse;
+
+namespace RimTalkExpandActions.Patches;
+
+[HarmonyPatch]
+public static class RimTalkBridge
+{
+	private static Type rimTalkServiceType = null;
+
+	private static MethodInfo targetMethod = null;
+
+	private static bool isRimTalkAvailable = false;
+
+	private static bool playLogHooked = false;
+
+	private static string _lastStreamActionTag = null;
+
+	private static object _payloadLock = new object();
+
+	public static bool IsRimTalkAvailable => isRimTalkAvailable;
+
+	private static bool Prepare()
+	{
+		try
+		{
+			string[] array = new string[3] { "RimTalk.Service.TalkService", "RimTalk.TalkService", "RimTalk.Services.TalkService" };
+			for (int i = 0; i < array.Length; i++)
+			{
+				rimTalkServiceType = AccessTools.TypeByName(array[i]);
+				if (rimTalkServiceType != null)
+				{
+					break;
+				}
+			}
+			if (rimTalkServiceType == null)
+			{
+				Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+				foreach (Assembly assembly in assemblies)
+				{
+					try
+					{
+						Type[] types = assembly.GetTypes();
+						foreach (Type type in types)
+						{
+							if (type.Name == "TalkService" && type.Namespace != null && type.Namespace.Contains("RimTalk"))
+							{
+								rimTalkServiceType = type;
+								break;
+							}
+						}
+						if (rimTalkServiceType != null)
+						{
+							break;
+						}
+					}
+					catch
+					{
+					}
+				}
+			}
+			if (rimTalkServiceType == null)
+			{
+				Log.Message("[RimTalk-ExpandActions] RimTalk was not detected; the dialogue-to-action bridge is skipped");
+				return false;
+			}
+			targetMethod = AccessTools.Method(rimTalkServiceType, "GetTalk", new Type[1] { typeof(Pawn) }, (Type[])null);
+			if (targetMethod == null)
+			{
+				targetMethod = AccessTools.Method(rimTalkServiceType, "GetTalk", (Type[])null, (Type[])null);
+			}
+			if (targetMethod == null)
+			{
+				Log.Warning("[RimTalk-ExpandActions] RimTalk.TalkService.GetTalk method not found");
+				return false;
+			}
+			isRimTalkAvailable = true;
+			Log.Message("[RimTalk-ExpandActions] Hooked RimTalk dialogue method: " + targetMethod.DeclaringType.FullName + "." + targetMethod.Name);
+			return true;
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] RimTalkBridge.Prepare failed: " + ex.Message + "\n" + ex.StackTrace);
+			return false;
+		}
+	}
+
+	private static MethodBase TargetMethod()
+	{
+		return targetMethod;
+	}
+
+	private static void Postfix(Pawn pawn, ref string __result)
+	{
+		try
+		{
+			if (string.IsNullOrEmpty(__result) || pawn == null)
+			{
+				return;
+			}
+			TalkingHeadAnimator.MarkSpeaking(pawn);
+			SmartPreInjector.EnsureRegistered();
+			string text = __result;
+			bool flag = false;
+			RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+			if (settings != null && settings.enableDetailedLogging)
+			{
+				string[] array = new string[5] { "[RimTalkBridge] Intercepted AI reply (", null, null, null, null };
+				Name name = pawn.Name;
+				array[1] = ((name != null) ? name.ToStringShort : null) ?? "unknown";
+				array[2] = "): ";
+				array[3] = text.Substring(0, Math.Min(80, text.Length));
+				array[4] = "...";
+				Log.Message(string.Concat(array));
+			}
+			bool hasActionTag = false;
+			string text2 = "none";
+			bool isBlockedBySetting = false;
+			bool executionSuccess = false;
+			string executionMessage = "";
+			LLMTagParser.ParseResult parseResult = LLMTagParser.Parse(__result);
+			if ((parseResult == null || !parseResult.Success) && !string.IsNullOrEmpty(_lastStreamActionTag))
+			{
+				string text3 = ConsumeStreamActionTag();
+				if (!string.IsNullOrEmpty(text3))
+				{
+					parseResult = LLMTagParser.Parse(text3);
+				}
+			}
+			if (parseResult != null && parseResult.Success)
+			{
+				hasActionTag = true;
+				text2 = parseResult.TagValue;
+				RimTalkExpandActionsSettings settings2 = RimTalkExpandActionsMod.Settings;
+				if (settings2 != null && settings2.enableDetailedLogging)
+				{
+					Log.Message($"[RimTalkBridge] â˜… Action tag found in the AI reply: <{parseResult.TagType}>{parseResult.TagValue}</{parseResult.TagType}>");
+				}
+				if (RimTalkExpandActionsMod.Settings != null && !RimTalkExpandActionsMod.Settings.IsActionEnabled(text2))
+				{
+					isBlockedBySetting = true;
+					executionMessage = "Action '" + text2 + "' is disabled in the settings";
+				}
+				else
+				{
+					LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, null);
+					executionSuccess = triggerResult.Success;
+					executionMessage = triggerResult.Message;
+					if (triggerResult.Success)
+					{
+						Log.Message("[RimTalkBridge] â˜… AI action executed: " + triggerResult.Message);
+					}
+					else
+					{
+						Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message);
+					}
+				}
+				__result = LLMTagParser.RemoveTags(__result);
+				flag = true;
+			}
+			else if (LLMTagParser.ContainsTag(__result))
+			{
+				__result = LLMTagParser.RemoveTags(__result);
+				flag = true;
+			}
+			if (__result.Contains("{\"action\"") || __result.Contains("{ \"action\""))
+			{
+				string text4 = AIResponsePostProcessor.ProcessActionResponse(__result, pawn, null);
+				__result = text4;
+				flag = true;
+			}
+			DialogueTriggerTracker.Record(pawn, null, text, __result, hasActionTag, text2, isBlockedBySetting, executionSuccess, executionMessage);
+			if (flag)
+			{
+				RimTalkExpandActionsSettings settings3 = RimTalkExpandActionsMod.Settings;
+				if (settings3 != null && settings3.enableDetailedLogging)
+				{
+					Log.Message("[RimTalkBridge] Text cleaned: \"" + __result + "\"");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalkBridge] Error while handling the intercepted dialogue: " + ex.Message + "\n" + ex.StackTrace);
+		}
+	}
+
+	public static void ApplyLogCleaningPatches(Harmony harmony)
+	{
+		//IL_0151: Unknown result type (might be due to invalid IL or missing references)
+		//IL_015e: Expected Obj, but got Unknown
+		//IL_0102: Unknown result type (might be due to invalid IL or missing references)
+		//IL_010e: Expected Obj, but got Unknown
+		//IL_019c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_01a8: Expected Obj, but got Unknown
+		if (playLogHooked || harmony == null)
+		{
+			return;
+		}
+		try
+		{
+			Type type = null;
+			string[] array = new string[3] { "RimTalk.PlayLogEntry_RimTalkInteraction", "RimTalk.Log.PlayLogEntry_RimTalkInteraction", "RimTalk.Interaction.PlayLogEntry_RimTalkInteraction" };
+			for (int i = 0; i < array.Length; i++)
+			{
+				type = AccessTools.TypeByName(array[i]);
+				if (type != null)
+				{
+					break;
+				}
+			}
+			if (type == null)
+			{
+				Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+				foreach (Assembly assembly in assemblies)
+				{
+					try
+					{
+						Type[] types = assembly.GetTypes();
+						foreach (Type type2 in types)
+						{
+							if (type2.Name == "PlayLogEntry_RimTalkInteraction")
+							{
+								type = type2;
+								break;
+							}
+						}
+						if (type != null)
+						{
+							break;
+						}
+					}
+					catch
+					{
+					}
+				}
+			}
+			if (type != null)
+			{
+				MethodInfo methodInfo = AccessTools.Method(type, "ToGameStringFromPOV_Worker", (Type[])null, (Type[])null);
+				if (methodInfo != null)
+				{
+					harmony.Patch((MethodBase)methodInfo, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "ToGameStringFromPOV_Worker_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
+					playLogHooked = true;
+					Log.Message("[RimTalk-ExpandActions] Hooked the PlayLogEntry text-cleaning patch");
+				}
+			}
+			MethodInfo methodInfo2 = AccessTools.Method(AccessTools.TypeByName("RimTalk.Data.TalkHistory"), "AddMessageHistory", (Type[])null, (Type[])null);
+			if (methodInfo2 != null)
+			{
+				harmony.Patch((MethodBase)methodInfo2, new HarmonyMethod(typeof(RimTalkBridge), "AddMessageHistory_Prefix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null, (HarmonyMethod)null);
+				Log.Message("[RimTalk-ExpandActions] Hooked the TalkHistory cleaning patch");
+			}
+			MethodInfo methodInfo3 = AccessTools.Method(AccessTools.TypeByName("RimTalk.Data.ApiHistory"), "UpdatePayload", (Type[])null, (Type[])null);
+			if (methodInfo3 != null)
+			{
+				harmony.Patch((MethodBase)methodInfo3, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "UpdatePayload_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
+				Log.Message("[RimTalk-ExpandActions] Hooked the ApiHistory raw-payload patch");
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Message("[RimTalk-ExpandActions] Skipped the cleaning/capture patches (non-fatal): " + ex.Message);
+		}
+	}
+
+	private static void UpdatePayload_Postfix(object payload)
+	{
+		try
+		{
+			if (payload == null)
+			{
+				return;
+			}
+			string text = AccessTools.Property(payload.GetType(), "Response")?.GetValue(payload, null) as string;
+			if (!string.IsNullOrEmpty(text) && LLMTagParser.ContainsTag(text))
+			{
+				lock (_payloadLock)
+				{
+				}
+				RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+				if (settings != null && settings.enableDetailedLogging)
+				{
+					Log.Message("[RimTalkBridge] Action tag seen in the raw API payload (the raw-payload fallback is turned off in this English build; tags are read from each line's text)");
+				}
+			}
+		}
+		catch
+		{
+		}
+	}
+
+	private static string ConsumeStreamActionTag()
+	{
+		lock (_payloadLock)
+		{
+			string lastStreamActionTag = _lastStreamActionTag;
+			_lastStreamActionTag = null;
+			return lastStreamActionTag;
+		}
+	}
+
+	private static void ToGameStringFromPOV_Worker_Postfix(ref string __result)
+	{
+		try
+		{
+			if (!string.IsNullOrEmpty(__result) && LLMTagParser.ContainsTag(__result))
+			{
+				__result = LLMTagParser.RemoveTags(__result);
+			}
+		}
+		catch
+		{
+		}
+	}
+
+	private static void AddMessageHistory_Prefix(ref string response)
+	{
+		try
+		{
+			if (string.IsNullOrEmpty(response) || !LLMTagParser.ContainsTag(response))
+			{
+				return;
+			}
+			lock (_payloadLock)
+			{
+				if (string.IsNullOrEmpty(_lastStreamActionTag))
+				{
+					_ = response;
+				}
+			}
+			response = LLMTagParser.RemoveTags(response);
+		}
+		catch
+		{
+		}
+	}
+}
+
+=== ActionExecutor.cs ===
+using System;
+using System.Collections.Generic;
+using RimTalkExpandActions.Memory.Actions;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace RimTalkExpandActions.Memory.AI;
+
+public static class ActionExecutor
+{
+	public static void Execute(string intentName, Pawn speaker, Pawn listener)
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(intentName))
+			{
+				Log.Error("[RimTalk-ExpandActions] ActionExecutor: intentName is empty");
+				return;
+			}
+			if (speaker == null)
+			{
+				Log.Error("[RimTalk-ExpandActions] ActionExecutor: speaker is null");
+				return;
+			}
+			string[] array = new string[6]
+			{
+				"[RimTalk-ExpandActions] ActionExecutor: executing intent '",
+				intentName,
+				"', speaker=",
+				speaker.Name.ToStringShort,
+				", listener=",
+				null
+			};
+			object obj;
+			if (listener == null)
+			{
+				obj = null;
+			}
+			else
+			{
+				Name name = listener.Name;
+				obj = ((name != null) ? name.ToStringShort : null);
+			}
+			if (obj == null)
+			{
+				obj = "null (will be picked automatically)";
+			}
+			array[5] = (string)obj;
+			Log.Message(string.Concat(array));
+			switch (intentName.ToLower())
+			{
+			case "recruit_agree":
+			case "recruit":
+				ExecuteRecruitAgree(speaker, listener);
+				break;
+			case "drop_weapon":
+			case "surrender":
+				ExecuteDropWeapon(speaker, listener);
+				break;
+			case "romance":
+			case "romance_accept":
+				ExecuteRomanceAccept(speaker, listener);
+				break;
+			case "romance_breakup":
+				ExecuteRomanceBreakup(speaker, listener);
+				break;
+			case "force_rest":
+				ExecuteForceRest(speaker, listener);
+				break;
+			case "inspire_fight":
+				ExecuteInspireFight(speaker, listener);
+				break;
+			case "inspire_work":
+				ExecuteInspireWork(speaker, listener);
+				break;
+			case "give_item":
+				ExecuteGiveItem(speaker, listener);
+				break;
+			case "social_dining":
+				ExecuteSocialDining(speaker, listener);
+				break;
+			case "social_relax":
+			case "relax":
+				ExecuteSocialRelax(speaker, listener);
+				break;
+			case "chop_wood":
+			case "cut_plants":
+			case "cut_tree":
+				ExecuteChopWood(speaker);
+				break;
+			case "mine_rock":
+			case "mine":
+			case "mining":
+				ExecuteMine(speaker);
+				break;
+			case "clean_filth":
+			case "clean":
+			case "cleaning":
+				ExecuteClean(speaker);
+				break;
+			case "firefight":
+			case "extinguish_fire":
+				ExecuteExtinguishFire(speaker);
+				break;
+			case "hauling":
+			case "haul_items":
+			case "haul":
+				ExecuteHaul(speaker);
+				break;
+			case "repair_building":
+			case "repair":
+				ExecuteRepair(speaker);
+				break;
+			case "cooking":
+			case "cook_meal":
+			case "cook":
+				ExecuteCook(speaker);
+				break;
+			case "harvest_crops":
+			case "harvest":
+				ExecuteHarvest(speaker);
+				break;
+			case "tend_patient":
+			case "tend":
+			case "doctor":
+				ExecuteTend(speaker, listener);
+				break;
+			case "do_research":
+			case "research":
+				ExecuteResearch(speaker);
+				break;
+			default:
+				Log.Warning("[RimTalk-ExpandActions] ActionExecutor: unknown intent name '" + intentName + "'");
+				break;
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ActionExecutor.Execute failed: " + ex.Message + "\n" + ex.StackTrace);
+		}
+	}
+
+	private static void ExecuteDropWeapon(Pawn speaker, Pawn listener)
+	{
+		//IL_004b: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Name name = speaker.Name;
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering disarm: " + (((name != null) ? name.ToStringShort : null) ?? ((Entity)speaker).LabelShort) + " drops their weapon");
+			RimTalkActions.ExecuteDropWeapon(speaker);
+			ShowVisualFeedback(speaker, "[Drops weapon]", new Color(1f, 0.8f, 0.4f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteDropWeapon failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRecruitAgree(Pawn speaker, Pawn listener)
+	{
+		//IL_0091: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (((Thing)speaker).Faction == Faction.OfPlayer)
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " already belongs to the player's colony; no need to recruit");
+				return;
+			}
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No recruiter could be found; recruitment failed");
+					return;
+				}
+				Log.Message("[RimTalk-ExpandActions] Automatically picked recruiter: " + listener.Name.ToStringShort);
+			}
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering recruitment: " + speaker.Name.ToStringShort + " agrees to join");
+			RimTalkActions.ExecuteRecruit(speaker, listener);
+			ShowVisualFeedback(speaker, "[Agrees to join]", Color.green);
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRecruitAgree failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRomanceAccept(Pawn speaker, Pawn listener)
+	{
+		//IL_00d9: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = null;
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] romance_accept ignored: no partner was named (in this build romance is only applied from the debug panel, with a target chosen)");
+					return;
+				}
+				Log.Message("[RimTalk-ExpandActions] Automatically picked romance partner: " + listener.Name.ToStringShort);
+			}
+			if (speaker.relations.DirectRelationExists(PawnRelationDefOf.Lover, listener))
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort + " are already lovers");
+			}
+			else
+			{
+				Log.Message("[RimTalk-ExpandActions] â˜… Triggering romance: " + speaker.Name.ToStringShort + " accepts the confession");
+				RimTalkActions.ExecuteRomanceChange(listener, speaker, "new_lover");
+				ShowVisualFeedback(speaker, "[Smitten]", new Color(1f, 0.5f, 0.5f));
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRomanceAccept failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteRomanceBreakup(Pawn speaker, Pawn listener)
+	{
+		//IL_00bf: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = null;
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] romance_breakup ignored: no partner was named (in this build a break-up is only applied from the debug panel, with a target chosen)");
+					return;
+				}
+			}
+			if (!speaker.relations.DirectRelationExists(PawnRelationDefOf.Lover, listener))
+			{
+				Log.Message("[RimTalk-ExpandActions] " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort + " are not lovers");
+			}
+			else
+			{
+				Log.Message("[RimTalk-ExpandActions] â˜… Triggering break-up: " + speaker.Name.ToStringShort + " breaks up");
+				RimTalkActions.ExecuteRomanceChange(speaker, listener, "breakup");
+				ShowVisualFeedback(speaker, "[Break-up]", new Color(0.7f, 0.7f, 0.7f));
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteRomanceBreakup failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteForceRest(Pawn speaker, Pawn listener)
+	{
+		//IL_003b: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering rest: " + speaker.Name.ToStringShort + " goes to rest");
+			RimTalkActions.ExecuteRest(speaker, immediate: false);
+			ShowVisualFeedback(speaker, "[Going to rest]", new Color(0.6f, 0.8f, 1f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteForceRest failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteInspireFight(Pawn speaker, Pawn listener)
+	{
+		//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering combat inspiration: " + speaker.Name.ToStringShort);
+			RimTalkActions.ExecuteInspiration(speaker, "frenzy_shoot");
+			ShowVisualFeedback(speaker, "[Fired up to fight]", new Color(1f, 0.3f, 0.3f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteInspireFight failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteInspireWork(Pawn speaker, Pawn listener)
+	{
+		//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering work inspiration: " + speaker.Name.ToStringShort);
+			RimTalkActions.ExecuteInspiration(speaker, "frenzy_work");
+			ShowVisualFeedback(speaker, "[Fired up to work]", new Color(1f, 0.8f, 0.2f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteInspireWork failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteGiveItem(Pawn speaker, Pawn listener)
+	{
+		//IL_0059: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No recipient could be found; gift failed");
+					return;
+				}
+			}
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering gift: " + speaker.Name.ToStringShort + " gives an item");
+			RimTalkActions.ExecuteGift(speaker, "");
+			ShowVisualFeedback(speaker, "[Gift]", new Color(1f, 0.7f, 1f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteGiveItem failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteSocialDining(Pawn speaker, Pawn listener)
+	{
+		//IL_0060: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (listener == null)
+			{
+				listener = FindAnyColonist(speaker);
+				if (listener == null)
+				{
+					Log.Warning("[RimTalk-ExpandActions] No dining partner could be found; action failed");
+					return;
+				}
+			}
+			Log.Message("[RimTalk-ExpandActions] â˜… Triggering shared meal: " + speaker.Name.ToStringShort + " and " + listener.Name.ToStringShort);
+			RimTalkActions.ExecuteSocialDining(speaker, listener);
+			ShowVisualFeedback(speaker, "[Eating together]", new Color(1f, 0.9f, 0.5f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteSocialDining failed: " + ex.Message);
+		}
+	}
+
+	private static void ExecuteSocialRelax(Pawn speaker, Pawn listener)
+	{
+		//IL_0076: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			List<Pawn> list = new List<Pawn> { speaker };
+			if (listener != null)
+			{
+				list.Add(listener);
+			}
+			else
+			{
+				Pawn val = FindAnyColonist(speaker);
+				if (val != null)
+				{
+					list.Add(val);
+				}
+			}
+			if (list.Count < 2)
+			{
+				Log.Warning("[RimTalk-ExpandActions] Social relaxation needs at least 2 pawns");
+				return;
+			}
+			Log.Message($"[RimTalk-ExpandActions] â˜… Triggering social relaxation: {list.Count} pawn(s)");
+			RimTalkActions.ExecuteSocialRelax(speaker, list);
+			ShowVisualFeedback(speaker, "[Relaxing]", new Color(0.5f, 1f, 0.8f));
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ExecuteSocialRelax failed: " + ex.Message);
+		}
+	}
+
+	private static void ShowVisualFeedback(Pawn pawn, string text, Color color)
+	{
+		//IL_000e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0022: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0027: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0033: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0057: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (pawn != null && ((Thing)pawn).Spawned)
+			{
+				MoteMaker.ThrowText(((Thing)pawn).DrawPos + new Vector3(0f, 0f, 0.5f), ((Thing)pawn).Map, text, color, 3.5f);
+				RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+				if (settings != null && settings.enableDetailedLogging)
+				{
+					Log.Message($"[RimTalk-ExpandActions] Showing visual feedback: {text} (colour: {color})");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] ShowVisualFeedback failed: " + ex.Message);
+		}
+	}
+
+	private static Pawn FindAnyColonist(Pawn speaker)
+	{
+		//IL_0049: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0050: Unknown result type (might be due to invalid IL or missing references)
+		try
+		{
+			if (((speaker != null) ? ((Thing)speaker).Map : null) == null)
+			{
+				return null;
+			}
+			Pawn result = null;
+			float num = float.MaxValue;
+			foreach (Pawn item in ((Thing)speaker).Map.mapPawns.FreeColonistsSpawned)
+			{
+				if (IsValidColonistForAction(item, speaker))
+				{
+					float num2 = IntVec3Utility.DistanceTo(((Thing)speaker).Position, ((Thing)item).Position);
+					if (num2 < num)
+					{
+						num = num2;
+						result = item;
+					}
+				}
+			}
+			return result;
+		}
+		catch (Exception ex)
+		{
+			Log.Error("[RimTalk-ExpandActions] FindAnyColonist failed: " + ex.Message);
+			return null;
+		}
+	}
+
+	private static void ExecuteChopWood(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteChopWood(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+		}
+	}
+
+	private static void ExecuteMine(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteMine(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to mine]", new Color(0.8f, 0.6f, 0.4f));
+		}
+	}
+
+	private static void ExecuteClean(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteClean(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.6f, 0.8f, 1f));
+		}
+	}
+
+	private static void ExecuteExtinguishFire(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteExtinguishFire(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to fight the fire]", new Color(1f, 0.3f, 0.2f));
+		}
+	}
+
+	private static void ExecuteHaul(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteHaul(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to haul]", new Color(0.9f, 0.9f, 0.4f));
+		}
+	}
+
+	private static void ExecuteRepair(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteRepair(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to repair]", new Color(0.7f, 0.9f, 0.9f));
+		}
+	}
+
+	private static void ExecuteCook(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteCook(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to cook]", new Color(1f, 0.7f, 0.3f));
+		}
+	}
+
+	private static void ExecuteHarvest(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteHarvest(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to harvest]", new Color(0.4f, 0.9f, 0.4f));
+		}
+	}
+
+	private static void ExecuteTend(Pawn speaker, Pawn listener)
+	{
+		//IL_001e: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteTend(speaker, listener))
+		{
+			ShowVisualFeedback(speaker, "[Off to tend]", new Color(0.3f, 1f, 0.8f));
+		}
+	}
+
+	private static void ExecuteResearch(Pawn speaker)
+	{
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		if (WorkActionsUtility.ExecuteResearch(speaker))
+		{
+			ShowVisualFeedback(speaker, "[Off to research]", new Color(0.6f, 0.6f, 1f));
+		}
+	}
+
+	private static bool IsValidColonistForAction(Pawn colonist, Pawn speaker)
+	{
+		if (colonist == null || colonist == speaker)
+		{
+			return false;
+		}
+		if (colonist.Dead || colonist.Downed)
+		{
+			return false;
+		}
+		if (!((Thing)colonist).Spawned)
+		{
+			return false;
+		}
+		if (colonist.IsPrisoner)
+		{
+			return false;
+		}
+		if (colonist.IsSlaveOfColony)
+		{
+			return false;
+		}
+		if (colonist.InMentalState)
+		{
+			return false;
+		}
+		return true;
+	}
+}
+
+=== RimTalkExpandActionsSettings.cs ===
+using System;
+using System.Collections.Generic;
+using Verse;
+
+namespace RimTalkExpandActions;
+
+public class RimTalkExpandActionsSettings : ModSettings
+{
+	public bool showActionMessages = true;
+
+	public bool enableDetailedLogging;
+
+	public List<string> enabledJobTriggers = new List<string>();
+
+	public bool enableRecruit = true;
+
+	public bool enableDropWeapon = true;
+
+	public bool enableRomance = true;
+
+	public bool enableInspiration = true;
+
+	public bool enableRest = true;
+
+	public bool enableGift = true;
+
+	public bool enableSocialDining = true;
+
+	public bool enableSocialRelax = true;
+
+	public bool enableWork = true;
+
+	public bool enableTalkingHeadAnimation = true;
+
+	private static readonly HashSet<string> WorkIntentTags = new HashSet<string>
+	{
+		"chop_wood", "cut_plants", "cut_tree", "mine_rock", "mine", "mining", "clean_filth", "clean", "cleaning", "extinguish_fire",
+		"firefight", "haul_items", "haul", "hauling", "repair_building", "repair", "cook_meal", "cook", "cooking", "harvest_crops",
+		"harvest", "tend_patient", "doctor", "tend", "do_research", "research", "work", "do_work", "go_work"
+	};
+
+	public bool IsActionEnabled(string intentTag)
+	{
+		switch (intentTag)
+		{
+			case "recruit_agree":
+				return enableRecruit;
+			case "drop_weapon":
+				return enableDropWeapon;
+			case "romance_accept":
+			case "romance_breakup":
+				return enableRomance;
+			case "inspire_fight":
+			case "inspire_work":
+				return enableInspiration;
+			case "force_rest":
+				return enableRest;
+			case "give_item":
+				return enableGift;
+			case "social_dining":
+				return enableSocialDining;
+			case "social_relax":
+				return enableSocialRelax;
+			default:
+				return enableWork;
+		}
+	}
+
+	public override void ExposeData()
+	{
+		base.ExposeData();
+		Scribe_Values.Look(ref showActionMessages, "showActionMessages", true, false);
+		Scribe_Values.Look(ref enableDetailedLogging, "enableDetailedLogging", false, false);
+		Scribe_Values.Look(ref enableRecruit, "enableRecruit", true, false);
+		Scribe_Values.Look(ref enableDropWeapon, "enableDropWeapon", true, false);
+		Scribe_Values.Look(ref enableRomance, "enableRomance", true, false);
+		Scribe_Values.Look(ref enableInspiration, "enableInspiration", true, false);
+		Scribe_Values.Look(ref enableRest, "enableRest", true, false);
+		Scribe_Values.Look(ref enableGift, "enableGift", true, false);
+		Scribe_Values.Look(ref enableSocialDining, "enableSocialDining", true, false);
+		Scribe_Values.Look(ref enableSocialRelax, "enableSocialRelax", true, false);
+		Scribe_Values.Look(ref enableWork, "enableWork", true, false);
+		Scribe_Values.Look(ref enableTalkingHeadAnimation, "enableTalkingHeadAnimation", true, false);
+		Scribe_Collections.Look(ref enabledJobTriggers, "enabledJobTriggers", LookMode.Value);
+		if (Scribe.mode == LoadSaveMode.PostLoadInit && enabledJobTriggers == null)
+		{
+			enabledJobTriggers = new List<string>();
+		}
+	}
+
+	public void ResetToDefault()
+	{
+		showActionMessages = true;
+		enableDetailedLogging = false;
+		enableRecruit = true;
+		enableDropWeapon = true;
+		enableRomance = true;
+		enableInspiration = true;
+		enableRest = true;
+		enableGift = true;
+		enableSocialDining = true;
+		enableSocialRelax = true;
+		enableWork = true;
+		enableTalkingHeadAnimation = true;
+		if (enabledJobTriggers == null)
+		{
+			enabledJobTriggers = new List<string>();
+		}
+		else
+		{
+			enabledJobTriggers.Clear();
+		}
+	}
+}
