@@ -9,6 +9,9 @@ namespace RimTalkExpandActions.Memory.AI;
 
 public static class ActionExecutor
 {
+	private static readonly Dictionary<int, int> _lastInspireFightTickByPawn = new Dictionary<int, int>();
+	private const int InspireFightCooldownTicks = 60000; // 1 in-game day
+
 	public static void Execute(string intentName, Pawn speaker, Pawn listener)
 	{
 		try
@@ -50,89 +53,89 @@ public static class ActionExecutor
 			Log.Message(string.Concat(array));
 			switch (intentName.ToLower())
 			{
-			case "recruit_agree":
-			case "recruit":
-				ExecuteRecruitAgree(speaker, listener);
-				break;
-			case "drop_weapon":
-			case "surrender":
-				ExecuteDropWeapon(speaker, listener);
-				break;
-			case "romance":
-			case "romance_accept":
-				ExecuteRomanceAccept(speaker, listener);
-				break;
-			case "romance_breakup":
-				ExecuteRomanceBreakup(speaker, listener);
-				break;
-			case "force_rest":
-				ExecuteForceRest(speaker, listener);
-				break;
-			case "inspire_fight":
-				ExecuteInspireFight(speaker, listener);
-				break;
-			case "inspire_work":
-				ExecuteInspireWork(speaker, listener);
-				break;
-			case "give_item":
-				ExecuteGiveItem(speaker, listener);
-				break;
-			case "social_dining":
-				ExecuteSocialDining(speaker, listener);
-				break;
-			case "social_relax":
-			case "relax":
-				ExecuteSocialRelax(speaker, listener);
-				break;
-			case "chop_wood":
-			case "cut_plants":
-			case "cut_tree":
-				ExecuteChopWood(speaker);
-				break;
-			case "mine_rock":
-			case "mine":
-			case "mining":
-				ExecuteMine(speaker);
-				break;
-			case "clean_filth":
-			case "clean":
-			case "cleaning":
-				ExecuteClean(speaker);
-				break;
-			case "firefight":
-			case "extinguish_fire":
-				ExecuteExtinguishFire(speaker);
-				break;
-			case "hauling":
-			case "haul_items":
-			case "haul":
-				ExecuteHaul(speaker);
-				break;
-			case "repair_building":
-			case "repair":
-				ExecuteRepair(speaker);
-				break;
-			case "cooking":
-			case "cook_meal":
-			case "cook":
-				ExecuteCook(speaker);
-				break;
-			case "harvest_crops":
-			case "harvest":
-				ExecuteHarvest(speaker);
-				break;
-			case "tend_patient":
-			case "tend":
-			case "doctor":
-				ExecuteTend(speaker, listener);
-				break;
-			case "do_research":
-			case "research":
-				ExecuteResearch(speaker);
-				break;
-			default:
-				Log.Warning("[RimTalk-ExpandActions] ActionExecutor: unknown intent name '" + intentName + "'");
-				break;
+				case "recruit_agree":
+				case "recruit":
+					ExecuteRecruitAgree(speaker, listener);
+					break;
+				case "drop_weapon":
+				case "surrender":
+					ExecuteDropWeapon(speaker, listener);
+					break;
+				case "romance":
+				case "romance_accept":
+					ExecuteRomanceAccept(speaker, listener);
+					break;
+				case "romance_breakup":
+					ExecuteRomanceBreakup(speaker, listener);
+					break;
+				case "force_rest":
+					ExecuteForceRest(speaker, listener);
+					break;
+				case "inspire_fight":
+					ExecuteInspireFight(speaker, listener);
+					break;
+				case "inspire_work":
+					ExecuteInspireWork(speaker, listener);
+					break;
+				case "give_item":
+					ExecuteGiveItem(speaker, listener);
+					break;
+				case "social_dining":
+					ExecuteSocialDining(speaker, listener);
+					break;
+				case "social_relax":
+				case "relax":
+					ExecuteSocialRelax(speaker, listener);
+					break;
+				case "chop_wood":
+				case "cut_plants":
+				case "cut_tree":
+					ExecuteChopWood(speaker);
+					break;
+				case "mine_rock":
+				case "mine":
+				case "mining":
+					ExecuteMine(speaker);
+					break;
+				case "clean_filth":
+				case "clean":
+				case "cleaning":
+					ExecuteClean(speaker);
+					break;
+				case "firefight":
+				case "extinguish_fire":
+					ExecuteExtinguishFire(speaker);
+					break;
+				case "hauling":
+				case "haul_items":
+				case "haul":
+					ExecuteHaul(speaker);
+					break;
+				case "repair_building":
+				case "repair":
+					ExecuteRepair(speaker);
+					break;
+				case "cooking":
+				case "cook_meal":
+				case "cook":
+					ExecuteCook(speaker);
+					break;
+				case "harvest_crops":
+				case "harvest":
+					ExecuteHarvest(speaker);
+					break;
+				case "tend_patient":
+				case "tend":
+				case "doctor":
+					ExecuteTend(speaker, listener);
+					break;
+				case "do_research":
+				case "research":
+					ExecuteResearch(speaker);
+					break;
+				default:
+					Log.Warning("[RimTalk-ExpandActions] ActionExecutor: unknown intent name '" + intentName + "'");
+					break;
 			}
 		}
 		catch (Exception ex)
@@ -270,6 +273,15 @@ public static class ActionExecutor
 		//IL_003a: Unknown result type (might be due to invalid IL or missing references)
 		try
 		{
+			int now = Find.TickManager.TicksGame;
+			int pawnId = speaker.thingIDNumber;
+			if (_lastInspireFightTickByPawn.TryGetValue(pawnId, out int lastTick) && now - lastTick < InspireFightCooldownTicks)
+			{
+				Log.Message($"[RimTalk-ExpandActions] Skipped inspire_fight for {speaker.Name.ToStringShort} (on cooldown)");
+				return;
+			}
+			_lastInspireFightTickByPawn[pawnId] = now;
+
 			Log.Message("[RimTalk-ExpandActions] ★ Triggering combat inspiration: " + speaker.Name.ToStringShort);
 			RimTalkActions.ExecuteInspiration(speaker, "frenzy_shoot");
 			ShowVisualFeedback(speaker, "[Fired up to fight]", new Color(1f, 0.3f, 0.3f));
