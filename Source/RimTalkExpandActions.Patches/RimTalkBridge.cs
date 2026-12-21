@@ -115,7 +115,10 @@ public static class RimTalkBridge
 					AccessTools.Property(respType, "Speaker")?.GetValue(response, null) as Pawn ??
 					AccessTools.Property(respType, "Initiator")?.GetValue(response, null) as Pawn;
 
-				Log.Message($"[RimTalkBridge DEBUG] Pawn={pawn?.LabelShort ?? "null"} | Type={respType.Name} | RawText={text}");
+				if (settings != null && settings.enableDetailedLogging)
+				{
+					Log.Message($"[RimTalkBridge DEBUG] Pawn={pawn?.LabelShort ?? "null"} | Type={respType.Name} | RawText={text}");
+				}
 				if (pawn == null)
 				{
 					var props = string.Join(", ", respType.GetProperties().Select(p => p.Name));
@@ -233,12 +236,6 @@ public static class RimTalkBridge
 				harmony.Patch((MethodBase)methodInfo3, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "UpdatePayload_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
 				Log.Message("[RimTalk-ExpandActions] Hooked the ApiHistory raw-payload patch");
 			}
-			MethodInfo methodInfo4 = AccessTools.Method(AccessTools.TypeByName("RimTalk.Service.CustomDialogueService"), "ExecuteDialogue", (Type[])null, (Type[])null);
-			if (methodInfo4 != null)
-			{
-				harmony.Patch((MethodBase)methodInfo4, (HarmonyMethod)null, new HarmonyMethod(typeof(RimTalkBridge), "ExecuteDialogue_Postfix", (Type[])null), (HarmonyMethod)null, (HarmonyMethod)null);
-				Log.Message("[RimTalk-ExpandActions] Hooked CustomDialogueService.ExecuteDialogue player-chat debug patch");
-			}
 		}
 		catch (Exception ex)
 		{
@@ -312,23 +309,6 @@ public static class RimTalkBridge
 				}
 			}
 			response = LLMTagParser.RemoveTags(response);
-		}
-		catch
-		{
-		}
-	}
-
-	private static void ExecuteDialogue_Postfix(Pawn initiator, Pawn recipient, string message)
-	{
-		try
-		{
-			if (string.IsNullOrWhiteSpace(message))
-			{
-				return;
-			}
-			string from = initiator?.LabelShort ?? "Player";
-			string to = recipient?.LabelShort ?? "None";
-			Log.Message($"[RimTalkBridge DEBUG] PlayerChat | From={from} -> To={to} | RawText={message}");
 		}
 		catch
 		{
