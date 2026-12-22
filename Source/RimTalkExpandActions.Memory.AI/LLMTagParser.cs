@@ -150,6 +150,34 @@ public static class LLMTagParser
 		if (match6.Success)
 		{
 			string actionName2 = match6.Groups[1].Value.Trim().ToLowerInvariant();
+
+			// Extract tree count from dialogue when the action tag has no count.
+			if (actionName2 == "chop_wood")
+			{
+				Match countMatch = Regex.Match(
+					responseText,
+					@"\b(?:chop|cut|fell)\s+(?<count>10|[2-9]|two|three|four|five|six|seven|eight|nine|ten)\s+trees?\b",
+					RegexOptions.IgnoreCase
+				);
+
+				if (countMatch.Success)
+				{
+					string countText = countMatch.Groups["count"].Value.ToLowerInvariant();
+					int treeCount;
+
+					if (!int.TryParse(countText, out treeCount))
+					{
+						string[] words = { "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten" };
+						treeCount = Array.IndexOf(words, countText) + 2;
+					}
+
+					if (treeCount >= 2 && treeCount <= 10)
+					{
+						actionName2 = "chop_wood:" + treeCount;
+					}
+				}
+			}
+
 			return NormalizeActionCall(new StructuredActionCall
 			{
 				ActionName = actionName2,
