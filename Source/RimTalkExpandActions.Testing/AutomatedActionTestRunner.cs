@@ -60,9 +60,14 @@ public static class AutomatedActionTestRunner
 	private static void TestTagParsingAndCleaning(TestReport report)
 	{
 		Log.Message("[GABS_TEST] --- Stage 1: tag parsing and cleaning ---");
-		(string, string, string)[] array = new (string, string, string)[6]
+		(string, string, string)[] array = new (string, string, string)[11]
 		{
 			("OK, I'll go chop some wood right now!<action name=\"chop_wood\"/>", "chop_wood", "OK, I'll go chop some wood right now!"),
+			("I'll chop 3 woods now.<action>chop_wood</action>", "chop_wood:3", "I'll chop 3 woods now."),
+			("I'll chop trees now.<action>chop_wood:3</action>", "chop_wood:3", "I'll chop trees now."),
+			("I'll haul wood now.<action>haul_items:wood:3</action>", "haul_items:wood:3", "I'll haul wood now."),
+			("I can't find any clothes.<action>haul_items:clothes</action>", "haul_items:clothes", "I can't find any clothes."),
+			("I'll craft rifles.<action>craft_item:assault_rifle:4</action>", "craft_item:assault_rifle:4", "I'll craft rifles."),
 			("I agree to join you.<action>recruit_agree</action>", "recruit_agree", "I agree to join you."),
 			("Let's go have a drink!<act name=\"social_relax\"/>", "social_relax", "Let's go have a drink!"),
 			("I accept your confession.<intent>romance_accept</intent>", "romance_accept", "I accept your confession."),

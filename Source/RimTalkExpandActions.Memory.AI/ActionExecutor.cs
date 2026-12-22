@@ -141,7 +141,7 @@ public static class ActionExecutor
 			if (intentCount > limit)
 			{
 				Log.Warning($"[RimTalk-ExpandActions] {baseIntent} request capped: {intentCount} -> {limit}");
-				Messages.Message($"Action limited to {limit} queued targets/jobs (requested {requestedCount}).",
+				Messages.Message($"Action quantity limited to {limit} (requested {requestedCount}).",
 					speaker, MessageTypeDefOf.RejectInput, false);
 				intentCount = limit;
 			}
@@ -574,17 +574,23 @@ public static class ActionExecutor
 			return;
 		}
 
-		if (WorkActionsUtility.ExecuteChopWood(speaker, count))
+		bool started = WorkActionsUtility.ExecuteChopWood(speaker, count, out int queued);
+		if (started)
 		{
 			StampIntentCooldown(speaker, "chop_wood", count.ToString());
 			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.Active);
-			ShowVisualFeedback(speaker, count > 1 ? $"[Off to chop {count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+			ShowVisualFeedback(speaker, count > 1 ? $"[Chopping {queued}/{count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+			if (queued < count)
+			{
+				TryQueueFollowUpNote(speaker, $"I could only queue {queued} of the {count} requested trees to chop.");
+			}
 		}
 		else
 		{
 			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.FailedNotFound, "no valid target");
 			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood failed: WorkActionsUtility.ExecuteChopWood returned false for {speaker.Name.ToStringShort}");
 			ShowVisualFeedback(speaker, "[Chop skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
+			TryQueueFollowUpNote(speaker, "I couldn't find a reachable grown tree to chop nearby.");
 		}
 	}
 
@@ -626,9 +632,12 @@ public static class ActionExecutor
 		}
 	}
 
-	private static void ExecuteHaul(Pawn speaker, string targetItemName = null)
+	private static void ExecuteHaul(Pawn speaker, string targetItemName = null, int targetCount = 1)
 	{
 		string haulArg = string.IsNullOrWhiteSpace(targetItemName) ? "any" : targetItemName.Trim();
+		string orderArg = targetCount > 1
+			? $"{targetItemName ?? string.Empty}:{targetCount}".TrimStart(':')
+			: targetItemName;
 		if (IsIntentOnCooldown(speaker, "haul_items", out int remainingTicks, HaulCooldownTicks, haulArg))
 		{
 			Log.Message($"[RimTalk-ExpandActions] Skipped haul_items:{haulArg} for {speaker?.Name?.ToStringShort} (on cooldown: {remainingTicks} ticks left)");
@@ -638,7 +647,7 @@ public static class ActionExecutor
 		// Do not force sleeping pawns awake; queue the order until they wake up naturally
 		if (speaker.InBed() || speaker.jobs?.curDriver is JobDriver_LayDown || speaker.jobs?.curJob?.def == JobDefOf.LayDown)
 		{
-			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
+			PendingOrderTracker.SetOrder(speaker, "haul_items", orderArg, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
 			ShowVisualFeedback(speaker, "[Will haul after waking]", new Color(0.7f, 0.8f, 1f));
 			return;
 		}
@@ -646,17 +655,24 @@ public static class ActionExecutor
 		StampIntentCooldown(speaker, "haul_items", haulArg);
 
 		// Show feedback for both success and failure so silent skips are visible.
-		if (WorkActionsUtility.ExecuteHaul(speaker, targetItemName))
+		int queued = WorkActionsUtility.ExecuteHaul(speaker, targetItemName, targetCount, out string haulFailureReason);
+		if (queued > 0)
 		{
-			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.Active);
-			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Off to haul]" : $"[Off to haul {targetItemName}]", new Color(0.9f, 0.9f, 0.4f));
+			PendingOrderTracker.SetOrder(speaker, "haul_items", orderArg, PendingOrderTracker.OrderStatus.Active);
+			ShowVisualFeedback(speaker, targetCount > 1
+				? $"[Hauling {queued}/{targetCount} {targetItemName ?? "items"}]"
+				: string.IsNullOrWhiteSpace(targetItemName) ? "[Off to haul]" : $"[Off to haul {targetItemName}]",
+				new Color(0.9f, 0.9f, 0.4f));
+			if (queued < targetCount)
+			{
+				TryQueueFollowUpNote(speaker, haulFailureReason);
+			}
 		}
 		else
 		{
-			string reason = string.IsNullOrWhiteSpace(targetItemName) ? "no valid target" : $"no {targetItemName}";
-			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.FailedNotFound, reason);
+			PendingOrderTracker.SetOrder(speaker, "haul_items", orderArg, PendingOrderTracker.OrderStatus.FailedNotFound, haulFailureReason);
 			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Haul skipped: no valid target]" : $"[No {targetItemName} to haul]", new Color(1f, 0.4f, 0.4f));
-			TryQueueFollowUpNote(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "No haulable items found nearby." : $"No {targetItemName} found to haul nearby.");
+			TryQueueFollowUpNote(speaker, haulFailureReason);
 		}
 	}
 
@@ -703,6 +719,25 @@ public static class ActionExecutor
 		{
 			ShowVisualFeedback(speaker, "[Off to research]", new Color(0.6f, 0.6f, 1f));
 		}
+	}
+
+	private static void ExecuteCraft(Pawn speaker, string itemName, int targetCount)
+	{
+		if (IsIntentOnCooldown(speaker, "craft_item", targetArg: itemName))
+		{
+			Log.Message($"[RimTalk-ExpandActions] Skipped craft_item:{itemName} for {speaker?.Name?.ToStringShort} (on cooldown)");
+			return;
+		}
+
+		if (WorkActionsUtility.ExecuteCraft(speaker, itemName, targetCount, out string reason))
+		{
+			StampIntentCooldown(speaker, "craft_item", itemName);
+			ShowVisualFeedback(speaker, $"[Crafting {itemName} to target {targetCount}]", new Color(0.8f, 0.8f, 1f));
+			return;
+		}
+
+		ShowVisualFeedback(speaker, $"[Could not craft {itemName}]", new Color(1f, 0.4f, 0.4f));
+		TryQueueFollowUpNote(speaker, reason);
 	}
 
 	private static bool IsValidColonistForAction(Pawn colonist, Pawn speaker)
@@ -752,21 +787,30 @@ public static class ActionExecutor
 
 			var generateTalk = HarmonyLib.AccessTools.Method(talkServiceType, "GenerateTalk", new Type[] { talkRequestType });
 			var ctor = talkRequestType.GetConstructor(new Type[] { typeof(string), typeof(Pawn), typeof(Pawn), talkTypeEnum });
-			if (generateTalk == null || ctor == null) return;
+			if (generateTalk == null || ctor == null)
+			{
+				Log.Warning($"[RimTalk-ExpandActions] Follow-up note unavailable: GenerateTalk={generateTalk != null}, TalkRequest constructor={ctor != null}");
+				return;
+			}
 
 			object talkTypeUser = Enum.Parse(talkTypeEnum, "User");
 			object instance = generateTalk.IsStatic
 				? null
 				: (HarmonyLib.AccessTools.Property(talkServiceType, "Instance")?.GetValue(null)
 					?? HarmonyLib.AccessTools.Field(talkServiceType, "Instance")?.GetValue(null));
-			if (!generateTalk.IsStatic && instance == null) return;
+			if (!generateTalk.IsStatic && instance == null)
+			{
+				Log.Warning("[RimTalk-ExpandActions] Follow-up note unavailable: TalkService.Instance is null");
+				return;
+			}
 
 			object req = ctor.Invoke(new object[] { note, speaker, null, talkTypeUser });
 			generateTalk.Invoke(instance, new object[] { req });
+			Log.Message("[RimTalk-ExpandActions] Follow-up note submitted to RimTalk for " + speaker.LabelShort);
 		}
-		catch
+		catch (Exception ex)
 		{
-			// Non-fatal follow-up hint
+			Log.Error("[RimTalk-ExpandActions] Follow-up note failed: " + ex);
 		}
 	}
 

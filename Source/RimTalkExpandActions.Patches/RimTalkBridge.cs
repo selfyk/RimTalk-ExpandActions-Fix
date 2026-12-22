@@ -153,7 +153,7 @@ public static class RimTalkBridge
 							LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(capturedParse, capturedPawn, capturedTarget);
 							if (triggerResult.Success)
 							{
-								Log.Message("[RimTalkBridge] AI action dispatched: TriggerAction()" + triggerResult.Message);
+								Log.Message("[RimTalkBridge] AI action dispatched: " + triggerResult.Message);
 							}
 							else
 							{
@@ -163,6 +163,10 @@ public static class RimTalkBridge
 					}
 					string cleaned = LLMTagParser.RemoveTags(text);
 					if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
+				}
+				else if (settings != null && settings.enableDetailedLogging)
+				{
+					Log.Message("[RimTalkBridge] No recognized action tag in response; no action was queued for " + pawn.LabelShort);
 				}
 			}
 		}

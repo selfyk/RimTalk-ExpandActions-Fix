@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -11,7 +12,11 @@ public static class WorkActionsUtility
 	private const float DefaultSearchRadius = 45f;
 
 	public static bool ExecuteChopWood(Pawn pawn, int count = 1)
+		=> ExecuteChopWood(pawn, count, out _);
+
+	public static bool ExecuteChopWood(Pawn pawn, int count, out int queued)
 	{
+		queued = 0;
 		// Ensure the pawn is alive, spawned, and on a valid map
 		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
 		{
@@ -31,8 +36,8 @@ public static class WorkActionsUtility
 
 		int limit = Math.Max(1, Math.Min(20,
 			RimTalkExpandActionsMod.Settings?.maxQueuedTargetsPerAction ?? 10));
-		int targetCount = Math.Min(Math.Max(1, count), limit); HashSet<Thing> pickedTrees = new HashSet<Thing>();
-		int queued = 0;
+		int targetCount = Math.Min(Math.Max(1, count), limit);
+		HashSet<Thing> pickedTrees = new HashSet<Thing>();
 
 		for (int i = 0; i < targetCount; i++)
 		{
@@ -87,6 +92,11 @@ public static class WorkActionsUtility
 			{
 				queued++;
 				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to chop ({queued}/{targetCount}): {validPlant.Label}");
+			}
+			else
+			{
+				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} could not queue chopping job for {validPlant.Label}.");
+				break;
 			}
 		}
 
@@ -268,10 +278,15 @@ public static class WorkActionsUtility
 		=> ExecuteHaul(pawn, targetItemName, 1) > 0;
 
 	public static int ExecuteHaul(Pawn pawn, string targetItemName, int targetCount)
+		=> ExecuteHaul(pawn, targetItemName, targetCount, out _);
+
+	public static int ExecuteHaul(Pawn pawn, string targetItemName, int targetCount, out string failureReason)
 	{
+		failureReason = null;
 		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
 		{
-			return false;
+			failureReason = "The pawn is not spawned on a map, so hauling could not be queued.";
+			return 0;
 		}
 
 		string filter = string.IsNullOrWhiteSpace(targetItemName) ? null : targetItemName.Trim().ToLowerInvariant();
@@ -280,99 +295,205 @@ public static class WorkActionsUtility
 			filter = "woodlog";
 		}
 
-		bool IsHaulCandidate(Thing t, bool matchFilter)
+		bool MatchesRequestedItem(Thing t)
 		{
-			if (matchFilter && filter != null)
+			if (filter == null)
 			{
-				string defName = t.def?.defName?.ToLowerInvariant() ?? string.Empty;
-				string label = t.Label?.ToLowerInvariant() ?? string.Empty;
-				if (!defName.Contains(filter) && !label.Contains(filter))
-				{
-					return false;
-				}
+				return true;
 			}
 
-			return !ForbidUtility.IsForbidden(t, pawn)
+			string defName = t.def?.defName?.ToLowerInvariant() ?? string.Empty;
+			string label = t.Label?.ToLowerInvariant() ?? string.Empty;
+			return defName.Contains(filter) || label.Contains(filter);
+		}
+
+		bool IsHaulCandidate(Thing t)
+		{
+			return MatchesRequestedItem(t)
+				&& !ForbidUtility.IsForbidden(t, pawn)
 				&& !StoreUtility.IsInValidStorage(t)
 				&& ReservationUtility.CanReserve(pawn, t, 1, -1, null, false)
 				&& HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, true)
 				&& StoreUtility.TryFindBestBetterStoreCellFor(t, pawn, pawn.Map, StoreUtility.CurrentStoragePriorityOf(t), pawn.Faction, out _, false);
 		}
 
-		// Try matching the requested item first
-		Thing targetItem = GenClosest.ClosestThingReachable(
-			pawn.Position,
-			pawn.Map,
-			ThingRequest.ForGroup(ThingRequestGroup.HaulableEver),
-			PathEndMode.ClosestTouch,
-			TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
-			DefaultSearchRadius,
-			t => IsHaulCandidate(t, matchFilter: filter != null));
+		int limit = Math.Max(1, Math.Min(20,
+			RimTalkExpandActionsMod.Settings?.maxQueuedTargetsPerAction ?? 10));
+		int requestedCount = Math.Min(Math.Max(1, targetCount), limit);
+		HashSet<Thing> selectedTargets = new HashSet<Thing>();
+		int queued = 0;
 
-		// Do not fall back to random items when a specific item was requested
-		if (targetItem == null && filter != null)
+		for (int i = 0; i < requestedCount; i++)
 		{
-			Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} found no '{targetItemName}' that needs hauling nearby.");
-			Messages.Message(
-				$"{pawn.LabelShort} found no {targetItemName} that needs hauling nearby.",
-				pawn,
-				MessageTypeDefOf.RejectInput,
-				false);
+			Thing targetItem = GenClosest.ClosestThingReachable(
+				pawn.Position,
+				pawn.Map,
+				ThingRequest.ForGroup(ThingRequestGroup.HaulableEver),
+				PathEndMode.ClosestTouch,
+				TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
+				DefaultSearchRadius,
+				t => !selectedTargets.Contains(t) && IsHaulCandidate(t));
+
+			if (targetItem == null)
+			{
+				break;
+			}
+
+			Job job = HaulAIUtility.HaulToStorageJob(pawn, targetItem, true);
+			if (job == null)
+			{
+				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} found {targetItem.Label}, but HaulToStorageJob returned null.");
+				break;
+			}
+
+			job.playerForced = true;
+			if (queued == 0)
+			{
+				InterruptSleepIfNeeded(pawn);
+			}
+
+			RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = true;
+			bool started;
+			try
+			{
+				started = pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, requestQueueing: queued > 0);
+			}
+			finally
+			{
+				RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = false;
+			}
+
+			if (!started)
+			{
+				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} could not queue hauling job for {targetItem.Label}.");
+				break;
+			}
+
+			selectedTargets.Add(targetItem);
+			queued++;
+			Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} queued haul target ({queued}/{requestedCount}): {targetItem.Label}");
+		}
+
+		if (queued == 0)
+		{
+			Thing matchingTarget = GenClosest.ClosestThingReachable(
+				pawn.Position,
+				pawn.Map,
+				ThingRequest.ForGroup(ThingRequestGroup.HaulableEver),
+				PathEndMode.ClosestTouch,
+				TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
+				DefaultSearchRadius,
+				MatchesRequestedItem);
+
+			failureReason = matchingTarget == null
+				? filter == null
+					? "I couldn't find any haulable items nearby."
+					: $"I couldn't find any '{targetItemName}' nearby to haul."
+				: $"I found matching haul targets, but couldn't haul them; carry capacity, storage, reservations, or restrictions may be blocking the work.";
+			string message = matchingTarget == null && filter != null
+				? $"{pawn.LabelShort} found no '{targetItemName}' nearby to haul."
+				: matchingTarget == null
+					? $"{pawn.LabelShort} found nothing nearby to haul."
+					: $"{pawn.LabelShort} found matching items, but could not haul them; check capacity, storage, and reservations.";
+			Log.Message("[RimTalk-ExpandActions] " + message);
+			Messages.Message(message, pawn, MessageTypeDefOf.RejectInput, false);
+		}
+		else if (queued < requestedCount)
+		{
+			failureReason = $"I could only queue {queued} of {requestedCount} requested haul targets.";
+			string message = $"Only {queued} of {requestedCount} requested haul targets could be queued.";
+			Log.Warning("[RimTalk-ExpandActions] " + message);
+			Messages.Message(message, pawn, MessageTypeDefOf.RejectInput, false);
+		}
+
+		return queued;
+	}
+
+	public static bool ExecuteCraft(Pawn pawn, string requestedItem, int targetCount, out string reason)
+	{
+		reason = null;
+		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
+		{
+			reason = "The pawn is not spawned on a map, so crafting could not be queued.";
 			return false;
 		}
 
-		if (targetItem != null)
+		if (string.IsNullOrWhiteSpace(requestedItem))
 		{
-			Job job = HaulAIUtility.HaulToStorageJob(pawn, targetItem, true);
-			if (job != null)
-			{
-				job.playerForced = true;
-				InterruptSleepIfNeeded(pawn);
-				RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = true;
-				bool started;
-				try
-				{
-					started = pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false);
-				}
-				finally
-				{
-					RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = false;
-				}
-
-				if (started)
-				{
-					Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
-					return true;
-				}
-
-				// Log and notify when the hauling job was created but rejected by the pawn's job tracker.
-				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} could not start hauling job for {targetItem.Label}.");
-				Messages.Message(
-					$"{pawn.LabelShort} could not start hauling {targetItem.Label}.",
-					pawn,
-					MessageTypeDefOf.RejectInput,
-					false);
-			}
-			else
-			{
-				// Log and notify when no valid storage destination was found for the item.
-				Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} found {targetItem.Label}, but HaulToStorageJob returned null (no valid storage?).");
-				Messages.Message(
-					$"{pawn.LabelShort} has nowhere valid to store {targetItem.Label}.",
-					pawn,
-					MessageTypeDefOf.RejectInput,
-					false);
-			}
-		}
-		else
-		{
-			Messages.Message(
-				$"{pawn.LabelShort} found nothing that needs hauling nearby.",
-				pawn,
-				MessageTypeDefOf.RejectInput,
-				false);
+			reason = "No specific item was named for crafting.";
+			Messages.Message(reason, pawn, MessageTypeDefOf.RejectInput, false);
+			return false;
 		}
 
+		string requestedName = requestedItem.Trim();
+		string normalizedDefName = requestedName.Replace(' ', '_').Replace('-', '_');
+		List<ThingDef> products = DefDatabase<RecipeDef>.AllDefsListForReading
+			.Where(recipe => recipe.products != null)
+			.SelectMany(recipe => recipe.products)
+			.Where(product => product != null)
+			.Select(product => product.thingDef)
+			.Where(product => product != null &&
+				(product.defName.EndsWith(normalizedDefName, StringComparison.OrdinalIgnoreCase) ||
+				 string.Equals(product.label?.Replace(' ', '_'), normalizedDefName, StringComparison.OrdinalIgnoreCase)))
+			.Distinct()
+			.ToList();
+
+		if (products.Count != 1)
+		{
+			reason = products.Count == 0
+				? $"I could not find a craftable item matching '{requestedItem}'."
+				: $"'{requestedItem}' matches multiple items; please name one specific item.";
+			Messages.Message(reason, pawn, MessageTypeDefOf.RejectInput, false);
+			return false;
+		}
+
+		int limit = Math.Max(1, Math.Min(20,
+			RimTalkExpandActionsMod.Settings?.maxQueuedTargetsPerAction ?? 10));
+		int billTargetCount = Math.Min(Math.Max(1, targetCount), limit);
+		ThingDef productDef = products[0];
+		foreach (RecipeDef recipe in DefDatabase<RecipeDef>.AllDefsListForReading)
+		{
+			if (recipe.recipeUsers == null ||
+				recipe.products == null ||
+				!recipe.products.Any(product => product != null && product.thingDef == productDef))
+			{
+				continue;
+			}
+
+			Building_WorkTable table = GenClosest.ClosestThingReachable(
+				pawn.Position,
+				pawn.Map,
+				ThingRequest.ForGroup(ThingRequestGroup.BuildingArtificial),
+				PathEndMode.InteractionCell,
+				TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
+				DefaultSearchRadius,
+				t => t is Building_WorkTable workTable &&
+					recipe.recipeUsers.Contains(workTable.def) &&
+					!ForbidUtility.IsForbidden(t, pawn) &&
+					ReservationUtility.CanReserve(pawn, t, 1, -1, null, false)) as Building_WorkTable;
+
+			if (table?.BillStack == null)
+			{
+				continue;
+			}
+
+			Bill_Production bill = table.BillStack.Bills
+				.OfType<Bill_Production>()
+				.FirstOrDefault(existing => existing.recipe == recipe);
+			if (bill == null)
+			{
+				bill = new Bill_Production(recipe);
+				table.BillStack.AddBill(bill);
+			}
+
+			bill.repeatMode = BillRepeatModeDefOf.TargetCount;
+			bill.targetCount = billTargetCount;
+			Log.Message($"[RimTalk-ExpandActions] Added/updated {recipe.label} bill at {table.Label} with target count {billTargetCount}.");
+			return true;
+		}
+
+		reason = $"No reachable workbench with a recipe for {productDef.LabelCap} was found.";
+		Messages.Message(reason, pawn, MessageTypeDefOf.RejectInput, false);
 		return false;
 	}
 

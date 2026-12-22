@@ -156,7 +156,8 @@ public static class LLMTagParser
 			{
 				Match countMatch = Regex.Match(
 					responseText,
-					@"\b(?:chop|cut|fell)\s+(?<count>10|[2-9]|two|three|four|five|six|seven|eight|nine|ten)\s+(?:trees?|woods?|logs?)\b"                    RegexOptions.IgnoreCase
+					@"\b(?:chop|cut|fell)\s+(?<count>10|[2-9]|two|three|four|five|six|seven|eight|nine|ten)\s+(?:trees?|woods?|logs?)\b",
+					RegexOptions.IgnoreCase
 				);
 
 				if (countMatch.Success)
