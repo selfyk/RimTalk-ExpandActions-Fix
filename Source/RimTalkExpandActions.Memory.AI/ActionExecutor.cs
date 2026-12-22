@@ -4,13 +4,35 @@ using RimTalkExpandActions.Memory.Actions;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 
 namespace RimTalkExpandActions.Memory.AI;
 
 public static class ActionExecutor
 {
 	private static readonly Dictionary<int, int> _lastInspireFightTickByPawn = new Dictionary<int, int>();
-	private const int InspireFightCooldownTicks = 60000; // 1 in-game day
+	private const int InspireFightCooldownTicks = 60000;
+
+	private static readonly Dictionary<string, int> _lastIntentTickByPawn = new Dictionary<string, int>();
+	private const int ActionIntentCooldownTicks = 900; // ~15 seconds at 1x speed
+
+	private static bool IsIntentOnCooldown(Pawn pawn, string intentGroup, int cooldownTicks = ActionIntentCooldownTicks)
+	{
+		if (pawn == null || Find.TickManager == null)
+		{
+			return false;
+		}
+
+		int now = Find.TickManager.TicksGame;
+		string key = $"{pawn.thingIDNumber}:{intentGroup}";
+		if (_lastIntentTickByPawn.TryGetValue(key, out int lastTick) && now - lastTick < cooldownTicks)
+		{
+			return true;
+		}
+
+		_lastIntentTickByPawn[key] = now;
+		return false;
+	}
 
 	public static void Execute(string intentName, Pawn speaker, Pawn listener)
 	{
@@ -51,7 +73,21 @@ public static class ActionExecutor
 			}
 			array[5] = (string)obj;
 			Log.Message(string.Concat(array));
-			switch (intentName.ToLower())
+			string baseIntent = intentName.ToLower().Trim();
+			string intentArg = null;
+			int intentCount = 1;
+			int colonIndex = baseIntent.IndexOf(':');
+			if (colonIndex > 0)
+			{
+				intentArg = baseIntent.Substring(colonIndex + 1).Trim();
+				if (int.TryParse(intentArg, out int parsedCount) && parsedCount > 0)
+				{
+					intentCount = parsedCount;
+				}
+				baseIntent = baseIntent.Substring(0, colonIndex).Trim();
+			}
+
+			switch (baseIntent)
 			{
 				case "recruit_agree":
 				case "recruit":
@@ -90,7 +126,7 @@ public static class ActionExecutor
 				case "chop_wood":
 				case "cut_plants":
 				case "cut_tree":
-					ExecuteChopWood(speaker);
+					ExecuteChopWood(speaker, intentCount);
 					break;
 				case "mine_rock":
 				case "mine":
@@ -109,7 +145,7 @@ public static class ActionExecutor
 				case "hauling":
 				case "haul_items":
 				case "haul":
-					ExecuteHaul(speaker);
+					ExecuteHaul(speaker, intentArg);
 					break;
 				case "repair_building":
 				case "repair":
@@ -448,12 +484,40 @@ public static class ActionExecutor
 		}
 	}
 
-	private static void ExecuteChopWood(Pawn speaker)
+	private static bool TryWakeAndClearBedJob(Pawn speaker)
 	{
-		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
-		if (WorkActionsUtility.ExecuteChopWood(speaker))
+		if (speaker == null || speaker.Dead || speaker.Downed || !speaker.Spawned)
+			return false;
+
+		if (speaker.InBed() || speaker.jobs?.curDriver is JobDriver_LayDown || speaker.jobs?.curJob?.def == JobDefOf.LayDown)
 		{
-			ShowVisualFeedback(speaker, "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+			speaker.jobs?.EndCurrentJob(JobCondition.InterruptForced, false, false);
+		}
+		return true;
+	}
+
+	private static void ExecuteChopWood(Pawn speaker, int count = 1)
+	{
+		if (IsIntentOnCooldown(speaker, "chop_wood"))
+		{
+			Log.Message($"[RimTalk-ExpandActions] Skipped chop_wood for {speaker?.Name?.ToStringShort} (on cooldown)");
+			return;
+		}
+
+		if (!TryWakeAndClearBedJob(speaker))
+		{
+			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood skipped: {speaker?.Name?.ToStringShort} cannot wake/act");
+			return;
+		}
+
+		if (WorkActionsUtility.ExecuteChopWood(speaker, count))
+		{
+			ShowVisualFeedback(speaker, count > 1 ? $"[Off to chop {count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
+		}
+		else
+		{
+			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood failed: WorkActionsUtility.ExecuteChopWood returned false for {speaker.Name.ToStringShort}");
+			ShowVisualFeedback(speaker, "[Chop skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
 		}
 	}
 
@@ -468,7 +532,17 @@ public static class ActionExecutor
 
 	private static void ExecuteClean(Pawn speaker)
 	{
-		// Show feedback for both success and failure so silent skips are visible.
+		if (IsIntentOnCooldown(speaker, "clean_filth"))
+		{
+			Log.Message($"[RimTalk-ExpandActions] Skipped clean_filth for {speaker?.Name?.ToStringShort} (on cooldown)");
+			return;
+		}
+
+		if (!TryWakeAndClearBedJob(speaker))
+		{
+			return;
+		}
+
 		if (WorkActionsUtility.ExecuteClean(speaker))
 		{
 			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.6f, 0.8f, 1f));
@@ -488,16 +562,29 @@ public static class ActionExecutor
 		}
 	}
 
-	private static void ExecuteHaul(Pawn speaker)
+	private static void ExecuteHaul(Pawn speaker, string targetItemName = null)
 	{
-		// Show feedback for both success and failure so silent skips are visible.
-		if (WorkActionsUtility.ExecuteHaul(speaker))
+		if (IsIntentOnCooldown(speaker, "haul_items"))
 		{
-			ShowVisualFeedback(speaker, "[Off to haul]", new Color(0.9f, 0.9f, 0.4f));
+			Log.Message($"[RimTalk-ExpandActions] Skipped haul_items for {speaker?.Name?.ToStringShort} (on cooldown)");
+			return;
+		}
+
+		if (!TryWakeAndClearBedJob(speaker))
+		{
+			Log.Warning($"[RimTalk-ExpandActions] ExecuteHaul skipped: {speaker?.Name?.ToStringShort} cannot wake/act");
+			return;
+		}
+
+		// Show feedback for both success and failure so silent skips are visible.
+		if (WorkActionsUtility.ExecuteHaul(speaker, targetItemName))
+		{
+			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Off to haul]" : $"[Off to haul {targetItemName}]", new Color(0.9f, 0.9f, 0.4f));
 		}
 		else
 		{
-			ShowVisualFeedback(speaker, "[Haul skipped: failed]", new Color(1f, 0.4f, 0.4f));
+			Log.Warning($"[RimTalk-ExpandActions] ExecuteHaul failed: WorkActionsUtility.ExecuteHaul returned false for {speaker.Name.ToStringShort}");
+			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Haul skipped: nothing found]" : $"[No {targetItemName} to haul]", new Color(1f, 0.4f, 0.4f));
 		}
 	}
 

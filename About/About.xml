@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-  <name>RimTalk - Expand Actions Fix (English)</name>
-  <author>MoshB</author>
+  <name>RimTalk - Expand Actions (English)</name>
+  <author>Sanguo (original); English (concrete); 1.7 Fix (MoshB)</author>
   <packageId>sanguo.rimtalk.expandactions</packageId>
   <url>https://steamcommunity.com/sharedfiles/filedetails/?id=3628755033</url>
   <supportedVersions>
     <li>1.4</li>
     <li>1.5</li>
     <li>1.6</li>
-	<li>1.7</li>
+    <li>1.7</li>
   </supportedVersions>
-  <description>An English build of RimTalk - Expand Actions by Sanguo. Use it INSTEAD of the original, not together with it (both have the same mod id; the game loads only one).
+  <description>An English build of RimTalk - Expand Actions by Sanguo, updated and verified for RimWorld 1.7. Use it INSTEAD of the original, not together with it (both have the same mod id; the game loads only one).
 
 Lets AI conversations trigger game behaviour, adding interactive features on top of RimTalk and RimTalk - Expand Memory. When a pawn agrees in conversation to do one of the actions below, the AI ends that pawn's line with a hidden tag such as &lt;action&gt;chop_wood&lt;/action&gt;; the mod hides the tag and makes the pawn actually do it. Every action family can be switched on or off in Mod Settings &gt; RimTalk-ExpandActions.
 
@@ -22,7 +22,7 @@ Lets AI conversations trigger game behaviour, adding interactive features on top
 * Inspiration - give a pawn a work or combat inspiration
 * Forced rest - send a pawn to bed
 * Gifts - hand over an item from the inventory
-* Everyday work - chop wood, mine, clean, firefight, haul, repair, cook, harvest, tend, research (on the nearest valid target)
+* Everyday work - chop wood (supports counts like chop_wood:3), mine, clean, firefight, haul, repair, cook, harvest, tend, research (on the nearest valid target)
 
 [What this English build changes, compared with the original]
 * All text in English: settings page, debug panel, job-trigger window, messages, letters, log lines, and the instruction block the mod gives to the AI.
@@ -31,12 +31,18 @@ Lets AI conversations trigger game behaviour, adding interactive features on top
 * Three safety changes: a colonist, slave or prisoner who "surrenders" only drops the weapon (the original also made them flee the map); chop_wood never cuts a bonsai, anima, gauranlen, polux, harbinger or cocoa tree, and only trees grown enough to give wood; romance is not offered to the AI (it paired the speaker with whoever stood nearest) and remains available in the debug panel only.
 * Two interaction defs got the speech-bubble icon they were missing (the game logged an error without it).
 
-[Requirements]
-* Harmony
-* RimTalk
-* RimTalk - Expand Memory
+[RimWorld 1.7 Fix by MoshB]
+- Updated and verified compatibility for RimWorld 1.7.
+- Added a thread-safe main-thread action queue (MainThreadQueue) with a 600 ms sync window so async AI HTTP callbacks run safely on the main thread and group commands start together without stalling or throwing threading exceptions.
+- Suppressed recursive JobTriggerPatch dialogue while this mod issues AI-ordered jobs, preventing cooldown bypass and double-triggered chats during haul/chop execution.
+- Added multi-target wood chopping support: tags such as &lt;action&gt;chop_wood:3&lt;/action&gt; queue up multiple distinct trees in sequence instead of stopping after one.
 
-Credit: the mod, its code and its ideas are Sanguo's. This is a translation and a few fixes, offered to English-speaking players.</description>
+[Requirements]
+- Harmony
+- RimTalk
+- RimTalk - Expand Memory
+
+Credit: Original mod, code, and ideas by Sanguo; English build by concrete; RimWorld 1.7 update/fix by MoshB.</description>
   <modDependencies>
     <li>
       <packageId>brrainz.harmony</packageId>

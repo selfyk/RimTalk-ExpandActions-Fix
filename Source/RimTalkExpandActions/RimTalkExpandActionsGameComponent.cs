@@ -56,6 +56,8 @@ public class RimTalkExpandActionsGameComponent : GameComponent
 		try
 		{
 			base.GameComponentTick();
+			// Drain queued AI actions on the main thread every tick
+			RimTalkExpandActions.Memory.AI.MainThreadQueue.Drain();
 			_checkTick++;
 			if (_checkTick >= 600)
 			{

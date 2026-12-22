@@ -97,7 +97,15 @@ public static class LLMActionTrigger
 				TagValue = "none"
 			};
 		}
-		if (!LLMTagParser.IsValidTagValue(parseResult.TagType, parseResult.TagValue))
+		string tagValue = parseResult.TagValue;
+		string baseActionName = tagValue;
+		int colonIndex = baseActionName.IndexOf(':');
+		if (colonIndex > 0)
+		{
+			baseActionName = baseActionName.Substring(0, colonIndex).Trim();
+		}
+
+		if (!LLMTagParser.IsValidTagValue(parseResult.TagType, baseActionName))
 		{
 			return new TriggerResult
 			{
@@ -106,18 +114,17 @@ public static class LLMActionTrigger
 			};
 		}
 		RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
-		if (settings != null && !settings.IsActionEnabled(parseResult.TagValue))
+		if (settings != null && !settings.IsActionEnabled(baseActionName))
 		{
-			Log.Message("[LLMActionTrigger] Action '" + parseResult.TagValue + "' is disabled in the settings; skipped");
+			Log.Message("[LLMActionTrigger] Action '" + baseActionName + "' is disabled in the settings; skipped");
 			return new TriggerResult
 			{
 				Success = false,
-				Message = "Action '" + parseResult.TagValue + "' is disabled",
-				IntentName = parseResult.TagValue,
-				TagValue = parseResult.TagValue
+				Message = "Action '" + baseActionName + "' is disabled",
+				IntentName = tagValue,
+				TagValue = tagValue
 			};
 		}
-		string tagValue = parseResult.TagValue;
 		RimTalkExpandActionsSettings settings2 = RimTalkExpandActionsMod.Settings;
 		if (settings2 != null && settings2.enableDetailedLogging)
 		{

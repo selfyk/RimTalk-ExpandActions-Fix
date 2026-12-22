@@ -15,7 +15,7 @@ public static class LLMTagParser
 
 	private static readonly Regex LegacyIntentRegex = new Regex("<intent>([\\s\\S]*?)</intent>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-	private static readonly Regex LegacySimpleActionRegex = new Regex("<(?:action|act)>\\s*([a-zA-Z0-9_\\-]+)\\s*</(?:action|act)>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+	private static readonly Regex LegacySimpleActionRegex = new Regex("<(?:action|act)>\\s*([a-zA-Z0-9_\\-: ]+)\\s*</(?:action|act)>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
 	private static readonly Regex LegacyActAttrRegex = new Regex("<act\\s+([^>]+?)\\s*(?:/>|>(.*?)</act>)", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
 
@@ -207,122 +207,134 @@ public static class LLMTagParser
 		{
 			return call;
 		}
-		switch (call.ActionName.ToLowerInvariant())
+
+		string rawName = call.ActionName.ToLowerInvariant().Trim();
+		string argSuffix = string.Empty;
+		int colonIndex = rawName.IndexOf(':');
+		if (colonIndex > 0)
 		{
-		case "recruit":
-		case "recruit_agree":
-		case "join":
-		case "join_colony":
-			call.ActionName = "recruit_agree";
-			break;
-		case "romance":
-		case "accept_romance":
-		case "romance_accept":
-			call.ActionName = "romance_accept";
-			break;
-		case "breakup":
-		case "romance_breakup":
-			call.ActionName = "romance_breakup";
-			break;
-		case "drop_weapon":
-		case "surrender":
-		case "dropweapon":
-			call.ActionName = "drop_weapon";
-			break;
-		case "social_dining":
-		case "dine":
-		case "social_dine":
-		case "eat_together":
-			call.ActionName = "social_dining";
-			break;
-		case "hangout":
-		case "social_relax":
-		case "relax":
-			call.ActionName = "social_relax";
-			break;
-		case "rest":
-		case "force_rest":
-		case "sleep":
-			call.ActionName = "force_rest";
-			break;
-		case "inspire_fight":
-		case "inspiration_fight":
-			call.ActionName = "inspire_fight";
-			break;
-		case "inspire_work":
-		case "inspiration_work":
-			call.ActionName = "inspire_work";
-			break;
-		case "gift":
-		case "give_item":
-			call.ActionName = "give_item";
-			break;
-		case "logging":
-		case "chop_wood":
-		case "cut_plants":
-		case "cut_tree":
-		case "chopwood":
-			call.ActionName = "chop_wood";
-			break;
-		case "mine":
-		case "mine_rock":
-		case "miner":
-		case "mining":
-			call.ActionName = "mine_rock";
-			break;
-		case "clean_filth":
-		case "clean":
-		case "sweep":
-		case "cleaning":
-			call.ActionName = "clean_filth";
-			break;
-		case "extinguish_fire":
-		case "firefight":
-		case "extinguish":
-		case "put_out_fire":
-			call.ActionName = "extinguish_fire";
-			break;
-		case "hauling":
-		case "haul":
-		case "haul_items":
-		case "carry":
-			call.ActionName = "haul_items";
-			break;
-		case "maintenance":
-		case "repair_building":
-		case "repair":
-		case "fix":
-			call.ActionName = "repair_building";
-			break;
-		case "cooking":
-		case "cook":
-		case "make_food":
-		case "cook_meal":
-			call.ActionName = "cook_meal";
-			break;
-		case "harvest":
-		case "harvest_crops":
-		case "harvesting":
-		case "gather":
-			call.ActionName = "harvest_crops";
-			break;
-		case "medical":
-		case "heal":
-		case "tend":
-		case "tend_patient":
-		case "doctor":
-			call.ActionName = "tend_patient";
-			break;
-		case "do_research":
-		case "study":
-		case "research":
-			call.ActionName = "do_research";
-			break;
-		case "none":
-		case "null":
-			call.ActionName = "none";
-			break;
+			argSuffix = ":" + rawName.Substring(colonIndex + 1).Trim();
+			rawName = rawName.Substring(0, colonIndex).Trim();
 		}
+
+		string normalized = rawName;
+		switch (rawName)
+		{
+			case "recruit":
+			case "recruit_agree":
+			case "join":
+			case "join_colony":
+				normalized = "recruit_agree";
+				break;
+			case "romance":
+			case "accept_romance":
+			case "romance_accept":
+				normalized = "romance_accept";
+				break;
+			case "breakup":
+			case "romance_breakup":
+				normalized = "romance_breakup";
+				break;
+			case "drop_weapon":
+			case "surrender":
+			case "dropweapon":
+				normalized = "drop_weapon";
+				break;
+			case "social_dining":
+			case "dine":
+			case "social_dine":
+			case "eat_together":
+				normalized = "social_dining";
+				break;
+			case "hangout":
+			case "social_relax":
+			case "relax":
+				normalized = "social_relax";
+				break;
+			case "rest":
+			case "force_rest":
+			case "sleep":
+				normalized = "force_rest";
+				break;
+			case "inspire_fight":
+			case "inspiration_fight":
+				normalized = "inspire_fight";
+				break;
+			case "inspire_work":
+			case "inspiration_work":
+				normalized = "inspire_work";
+				break;
+			case "gift":
+			case "give_item":
+				normalized = "give_item";
+				break;
+			case "logging":
+			case "chop_wood":
+			case "cut_plants":
+			case "cut_tree":
+			case "chopwood":
+				normalized = "chop_wood";
+				break;
+			case "mine":
+			case "mine_rock":
+			case "miner":
+			case "mining":
+				normalized = "mine_rock";
+				break;
+			case "clean_filth":
+			case "clean":
+			case "sweep":
+			case "cleaning":
+				normalized = "clean_filth";
+				break;
+			case "extinguish_fire":
+			case "firefight":
+			case "extinguish":
+			case "put_out_fire":
+				normalized = "extinguish_fire";
+				break;
+			case "hauling":
+			case "haul":
+			case "haul_items":
+			case "carry":
+				normalized = "haul_items";
+				break;
+			case "maintenance":
+			case "repair_building":
+			case "repair":
+			case "fix":
+				normalized = "repair_building";
+				break;
+			case "cooking":
+			case "cook":
+			case "make_food":
+			case "cook_meal":
+				normalized = "cook_meal";
+				break;
+			case "harvest":
+			case "harvest_crops":
+			case "harvesting":
+			case "gather":
+				normalized = "harvest_crops";
+				break;
+			case "medical":
+			case "heal":
+			case "tend":
+			case "tend_patient":
+			case "doctor":
+				normalized = "tend_patient";
+				break;
+			case "do_research":
+			case "study":
+			case "research":
+				normalized = "do_research";
+				break;
+			case "none":
+			case "null":
+				normalized = "none";
+				break;
+		}
+		call.ActionName = normalized == "none" ? "none" : normalized + argSuffix;
 		return call;
 	}
 }

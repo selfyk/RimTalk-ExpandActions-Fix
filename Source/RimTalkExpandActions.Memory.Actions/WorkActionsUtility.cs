@@ -10,7 +10,7 @@ public static class WorkActionsUtility
 {
 	private const float DefaultSearchRadius = 45f;
 
-	public static bool ExecuteChopWood(Pawn pawn)
+	public static bool ExecuteChopWood(Pawn pawn, int count = 1)
 	{
 		// Ensure the pawn is alive, spawned, and on a valid map
 		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
@@ -18,44 +18,88 @@ public static class WorkActionsUtility
 			return false;
 		}
 
-		Thing targetTree = GenClosest.ClosestThingReachable(
-			pawn.Position,
-			pawn.Map,
-			ThingRequest.ForGroup(ThingRequestGroup.Plant),
-			PathEndMode.Touch,
-			TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
-			DefaultSearchRadius,
-			t =>
-			{
-				if (t is not Plant plant || plant.def.plant == null || !plant.def.plant.IsTree)
-				{
-					return false;
-				}
-
-				return plant.HarvestableNow
-					&& !IsProtectedTree(plant.def.defName)
-					&& !ForbidUtility.IsForbidden(plant, pawn)
-					&& ReservationUtility.CanReserve(pawn, plant, 1, -1, null, false);
-			});
-
-		if (targetTree != null)
+		if (pawn.WorkTypeIsDisabled(WorkTypeDefOf.PlantCutting))
 		{
-			Job job = JobMaker.MakeJob(JobDefOf.CutPlant, targetTree);
-			if (pawn.jobs.TryTakeOrderedJob(job, JobTag.MiscWork, false))
-			{
-				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to chop: {targetTree.Label}");
-				return true;
-			}
-		}
-		else
-		{
+			Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} cannot chop wood: PlantCutting is disabled.");
 			Messages.Message(
-				$"{pawn.LabelShort} found no grown trees to chop nearby.",
+				$"{pawn.LabelShort} is incapable of cutting plants.",
 				pawn,
 				MessageTypeDefOf.RejectInput,
 				false);
+			return false;
 		}
 
+		int targetCount = Math.Max(1, count);
+		HashSet<Thing> pickedTrees = new HashSet<Thing>();
+		int queued = 0;
+
+		for (int i = 0; i < targetCount; i++)
+		{
+			Thing targetTree = GenClosest.ClosestThingReachable(
+				pawn.Position,
+				pawn.Map,
+				ThingRequest.ForGroup(ThingRequestGroup.Plant),
+				PathEndMode.Touch,
+				TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
+				DefaultSearchRadius,
+				t =>
+				{
+					if (t is not Plant plant || plant.def.plant == null || !plant.def.plant.IsTree)
+					{
+						return false;
+					}
+
+					return !pickedTrees.Contains(plant)
+						&& plant.HarvestableNow
+						&& !IsProtectedTree(plant.def.defName)
+						&& !ForbidUtility.IsForbidden(plant, pawn)
+						&& ReservationUtility.CanReserve(pawn, plant, 1, -1, null, false);
+				});
+
+			if (targetTree is not Plant validPlant || validPlant.Destroyed || !validPlant.Spawned || validPlant.Map != pawn.Map)
+			{
+				break;
+			}
+
+			pickedTrees.Add(validPlant);
+			Job job = JobMaker.MakeJob(JobDefOf.CutPlant, validPlant);
+			job.playerForced = true;
+
+			if (i == 0)
+			{
+				InterruptSleepIfNeeded(pawn);
+			}
+
+			RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = true;
+			bool started;
+			try
+			{
+				// First job starts immediately; subsequent jobs are queued
+				started = pawn.jobs.TryTakeOrderedJob(job, JobTag.MiscWork, requestQueueing: i > 0);
+			}
+			finally
+			{
+				RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = false;
+			}
+
+			if (started)
+			{
+				queued++;
+				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to chop ({queued}/{targetCount}): {validPlant.Label}");
+			}
+		}
+
+		if (queued > 0)
+		{
+			return true;
+		}
+
+		Log.Warning($"[RimTalk-ExpandActions] {pawn.LabelShort} found no reachable harvestable tree within {DefaultSearchRadius} cells.");
+		Messages.Message(
+			$"{pawn.LabelShort} found no grown trees to chop nearby.",
+			pawn,
+			MessageTypeDefOf.RejectInput,
+			false);
 		return false;
 	}
 
@@ -114,6 +158,7 @@ public static class WorkActionsUtility
 		{
 			Job job = JobMaker.MakeJob(JobDefOf.Mine, targetRock);
 			job.ignoreDesignations = true;
+			InterruptSleepIfNeeded(pawn);
 			if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
 			{
 				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to mine: {targetRock.Label}");
@@ -152,8 +197,7 @@ public static class WorkActionsUtility
 
 		if (targetFilth != null)
 		{
-			Job job = JobMaker.MakeJob(JobDefOf.Clean);
-			job.AddQueuedTarget(TargetIndex.A, targetFilth);
+			Job job = JobMaker.MakeJob(JobDefOf.Clean, targetFilth);
 			if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
 			{
 				Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to clean: {targetFilth.Label}");
@@ -219,13 +263,39 @@ public static class WorkActionsUtility
 		return false;
 	}
 
-	public static bool ExecuteHaul(Pawn pawn)
+	public static bool ExecuteHaul(Pawn pawn, string targetItemName = null)
 	{
 		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
 		{
 			return false;
 		}
 
+		string filter = string.IsNullOrWhiteSpace(targetItemName) ? null : targetItemName.Trim().ToLowerInvariant();
+		if (filter == "wood" || filter == "logs")
+		{
+			filter = "woodlog";
+		}
+
+		bool IsHaulCandidate(Thing t, bool matchFilter)
+		{
+			if (matchFilter && filter != null)
+			{
+				string defName = t.def?.defName?.ToLowerInvariant() ?? string.Empty;
+				string label = t.Label?.ToLowerInvariant() ?? string.Empty;
+				if (!defName.Contains(filter) && !label.Contains(filter))
+				{
+					return false;
+				}
+			}
+
+			return !ForbidUtility.IsForbidden(t, pawn)
+				&& !StoreUtility.IsInValidStorage(t)
+				&& ReservationUtility.CanReserve(pawn, t, 1, -1, null, false)
+				&& HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, true)
+				&& StoreUtility.TryFindBestBetterStoreCellFor(t, pawn, pawn.Map, StoreUtility.CurrentStoragePriorityOf(t), pawn.Faction, out _, false);
+		}
+
+		// Try matching the requested item first
 		Thing targetItem = GenClosest.ClosestThingReachable(
 			pawn.Position,
 			pawn.Map,
@@ -233,18 +303,39 @@ public static class WorkActionsUtility
 			PathEndMode.ClosestTouch,
 			TraverseParms.For(pawn, Danger.Deadly, TraverseMode.ByPawn, false, false, false, true),
 			DefaultSearchRadius,
-			t => !ForbidUtility.IsForbidden(t, pawn)
-				&& !StoreUtility.IsInValidStorage(t)
-				&& ReservationUtility.CanReserve(pawn, t, 1, -1, null, false)
-				&& HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, false));
+			t => IsHaulCandidate(t, matchFilter: filter != null));
+
+		// Do not fall back to random items when a specific item was requested
+		if (targetItem == null && filter != null)
+		{
+			Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} found no '{targetItemName}' that needs hauling nearby.");
+			Messages.Message(
+				$"{pawn.LabelShort} found no {targetItemName} that needs hauling nearby.",
+				pawn,
+				MessageTypeDefOf.RejectInput,
+				false);
+			return false;
+		}
 
 		if (targetItem != null)
 		{
 			Job job = HaulAIUtility.HaulToStorageJob(pawn, targetItem, true);
 			if (job != null)
 			{
+				job.playerForced = true;
 				InterruptSleepIfNeeded(pawn);
-				if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
+				RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = true;
+				bool started;
+				try
+				{
+					started = pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false);
+				}
+				finally
+				{
+					RimTalkExpandActions.Patches.JobTriggerPatch.SuppressNextTrigger = false;
+				}
+
+				if (started)
 				{
 					Log.Message($"[RimTalk-ExpandActions] {pawn.LabelShort} is going to haul: {targetItem.Label}");
 					return true;
@@ -294,7 +385,7 @@ public static class WorkActionsUtility
 
 		if (isSleeping)
 		{
-			pawn.jobs.EndCurrentJob(JobCondition.InterruptForced, false, true);
+			pawn.jobs.EndCurrentJob(JobCondition.InterruptForced, false, false);
 		}
 	}
 
@@ -362,7 +453,6 @@ public static class WorkActionsUtility
 				string defName = table.def.defName;
 				bool isCookingStation = defName.Contains("Stove")
 					|| defName.Contains("Campfire")
-					|| defName.Contains("Table")
 					|| (table.BillStack != null && table.BillStack.AnyShouldDoNow);
 
 				return isCookingStation

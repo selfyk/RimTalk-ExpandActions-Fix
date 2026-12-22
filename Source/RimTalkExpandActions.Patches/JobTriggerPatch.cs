@@ -35,6 +35,7 @@ public static class JobTriggerPatch
 	private static object lastTalkRequest;
 
 	private const int TRIGGER_COOLDOWN_TICKS = 2500;
+	public static bool SuppressNextTrigger = false;
 
 	public static void ClearCooldowns()
 	{
@@ -93,18 +94,31 @@ public static class JobTriggerPatch
 		List<string> list = RimTalkExpandActionsMod.Settings?.enabledJobTriggers;
 		if (list == null || list.Count == 0)
 		{
+			cachedTriggerJobs.Clear();
+			lastTriggerListHash = 0;
 			return false;
 		}
-		int hashCode = list.GetHashCode();
-		if (hashCode != lastTriggerListHash || cachedTriggerJobs.Count != list.Count)
+
+		// Compute content-based hash so in-place list edits refresh the cache.
+		int contentHash = 17;
+		for (int i = 0; i < list.Count; i++)
+		{
+			contentHash = contentHash * 31 + (list[i]?.GetHashCode() ?? 0);
+		}
+
+		if (contentHash != lastTriggerListHash || cachedTriggerJobs.Count != list.Count)
 		{
 			cachedTriggerJobs.Clear();
 			for (int i = 0; i < list.Count; i++)
 			{
-				cachedTriggerJobs.Add(list[i]);
+				if (!string.IsNullOrEmpty(list[i]))
+				{
+					cachedTriggerJobs.Add(list[i]);
+				}
 			}
-			lastTriggerListHash = hashCode;
+			lastTriggerListHash = contentHash;
 		}
+
 		return cachedTriggerJobs.Contains(jobDefName);
 	}
 
@@ -123,6 +137,10 @@ public static class JobTriggerPatch
 		//IL_01f7: Unknown result type (might be due to invalid IL or missing references)
 		try
 		{
+			if (SuppressNextTrigger)
+			{
+				return;
+			}
 			if (!initialized)
 			{
 				Initialize();
@@ -271,25 +289,30 @@ public static class JobTriggerPatch
 			{
 				return false;
 			}
+
+			object talkServiceInstance = generateTalkMethod.IsStatic ? null : GetTalkServiceInstance();
+			object obj = talkRequestConstructor.Invoke(new object[4] { "", pawn, target, talkTypeUser });
+			lastServiceInstance = talkServiceInstance;
+			lastTalkRequest = obj;
+			if (obj == null || (!generateTalkMethod.IsStatic && talkServiceInstance == null))
+			{
+				return false;
+			}
+
+			// Reset talk state only after confirming the request and service target are valid.
 			RimTalkCooldownBypass.ResetPawnTalkState(pawn);
 			if (target != null)
 			{
 				RimTalkCooldownBypass.ResetPawnTalkState(target);
 			}
-			object obj = talkRequestConstructor.Invoke(new object[4] { "", pawn, target, talkTypeUser });
-			object talkServiceInstance = generateTalkMethod.IsStatic ? null : GetTalkServiceInstance();
-			lastServiceInstance = talkServiceInstance;
-			lastTalkRequest = obj;
-			if (obj != null && (generateTalkMethod.IsStatic || talkServiceInstance != null))
+
+			generateTalkMethod.Invoke(talkServiceInstance, new object[1] { obj });
+			RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
+			if (settings != null && settings.enableDetailedLogging)
 			{
-				generateTalkMethod.Invoke(talkServiceInstance, new object[1] { obj });
-				RimTalkExpandActionsSettings settings = RimTalkExpandActionsMod.Settings;
-				if (settings != null && settings.enableDetailedLogging)
-				{
-					Log.Message("[RimTalk-ExpandActions] Job-triggered dialogue started: " + ((Entity)pawn).LabelShort + " -> " + ((Def)job.def).defName + ((target != null) ? (" (to " + ((Entity)target).LabelShort + ")") : " (talking to self)"));
-				}
-				return true;
+				Log.Message("[RimTalk-ExpandActions] Job-triggered dialogue started: " + ((Entity)pawn).LabelShort + " -> " + ((Def)job.def).defName + ((target != null) ? (" (to " + ((Entity)target).LabelShort + ")") : " (talking to self)"));
 			}
+			return true;
 		}
 		catch (Exception ex)
 		{

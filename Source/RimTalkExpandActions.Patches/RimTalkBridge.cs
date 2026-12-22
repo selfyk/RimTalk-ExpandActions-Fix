@@ -131,14 +131,36 @@ public static class RimTalkBridge
 					if (settings == null || settings.IsActionEnabled(actionTag))
 					{
 						Pawn targetPawn = AccessTools.Property(respType, "TargetPawn")?.GetValue(response, null) as Pawn;
-						LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(parseResult, pawn, targetPawn); if (triggerResult.Success) { Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message); }
-						else { Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message); }
+						var capturedParse = parseResult;
+						var capturedPawn = pawn;
+						var capturedTarget = targetPawn;
+
+						RimTalkExpandActions.Memory.AI.MainThreadQueue.Enqueue(() =>
+						{
+							// Skip if the acting pawn died or despawned before the next tick
+							if (capturedPawn == null || capturedPawn.Destroyed || !capturedPawn.Spawned)
+								return;
+
+							if (capturedTarget != null && capturedTarget.Destroyed)
+								capturedTarget = null;
+
+							LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(capturedParse, capturedPawn, capturedTarget);
+							if (triggerResult.Success)
+							{
+								Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message);
+							}
+							else
+							{
+								Log.Warning("[RimTalkBridge] AI action failed: " + triggerResult.Message);
+							}
+						});
 					}
+					string cleaned = LLMTagParser.RemoveTags(text);
+					if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
 				}
-				string cleaned = LLMTagParser.RemoveTags(text);
-				if (cleaned != text && textProp != null && textProp.CanWrite) { textProp.SetValue(response, cleaned, null); }
 			}
 		}
+
 		catch (Exception ex)
 		{
 			Log.Error("[RimTalkBridge] Error while handling intercepted responses: " + ex.Message + "\n" + ex.StackTrace);
