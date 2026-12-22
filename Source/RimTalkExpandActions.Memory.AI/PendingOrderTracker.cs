@@ -45,7 +45,11 @@ public static class PendingOrderTracker
         try
         {
             Type apiType = HarmonyLib.AccessTools.TypeByName("RimTalk.Memory.CommonKnowledgeAPI");
-            if (apiType == null) return;
+            if (apiType == null)
+            {
+                Log.Warning("[PendingOrderTracker] CommonKnowledgeAPI was not found; active orders will not be synced to memory.");
+                return;
+            }
 
             Type matchModeType = HarmonyLib.AccessTools.TypeByName("RimTalk.Memory.KeywordMatchMode") ?? typeof(int);
             _addKnowledgeExMethod = HarmonyLib.AccessTools.Method(
@@ -57,6 +61,10 @@ public static class PendingOrderTracker
             _updateKnowledgeMethod = HarmonyLib.AccessTools.Method(apiType, "UpdateKnowledge");
             _removeKnowledgeMethod = HarmonyLib.AccessTools.Method(apiType, "RemoveKnowledge");
             _removeKnowledgeByTagMethod = HarmonyLib.AccessTools.Method(apiType, "RemoveKnowledgeByTag");
+            if (_addKnowledgeExMethod == null)
+            {
+                Log.Warning("[PendingOrderTracker] AddKnowledgeEx was not found; active orders will not be synced to memory.");
+            }
         }
         catch (Exception ex)
         {
@@ -77,6 +85,7 @@ public static class PendingOrderTracker
             if (!string.IsNullOrEmpty(order.MemoryEntryId) && _updateKnowledgeMethod != null)
             {
                 _updateKnowledgeMethod.Invoke(null, new object[] { order.MemoryEntryId, content });
+                Log.Message($"[PendingOrderTracker] Updated active-order memory for {pawn.LabelShort}: {content}");
             }
             else
             {
@@ -91,6 +100,7 @@ public static class PendingOrderTracker
                     false
                 });
                 order.MemoryEntryId = id as string;
+                Log.Message($"[PendingOrderTracker] Added active-order memory for {pawn.LabelShort}: {content}; entryId={(order.MemoryEntryId ?? "unavailable")}");
             }
         }
         catch (Exception ex)
@@ -145,6 +155,7 @@ public static class PendingOrderTracker
                     : $"ActiveOrder_{order.PawnId}_{order.Intent}";
                 _removeKnowledgeByTagMethod.Invoke(null, new object[] { tagPrefix });
             }
+            Log.Message($"[PendingOrderTracker] Removed active-order memory for pawn {order.PawnId}: {order.DisplayTag}");
         }
         catch (Exception ex)
         {
@@ -185,6 +196,15 @@ public static class PendingOrderTracker
     {
         if (pawn == null) return null;
         return _orders.TryGetValue(pawn.thingIDNumber, out var order) ? order : null;
+    }
+
+    public static bool HasActiveOrder(Pawn pawn, string intent, string arg)
+    {
+        PendingOrder order = GetOrder(pawn);
+        return order != null
+            && string.Equals(order.Intent, intent, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.Arg, arg, StringComparison.OrdinalIgnoreCase)
+            && (order.Status == OrderStatus.Active || order.Status == OrderStatus.WaitingToWake);
     }
 
     public static void ClearOrder(Pawn pawn)
