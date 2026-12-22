@@ -294,6 +294,10 @@ public static class WorkActionsUtility
 		{
 			filter = "woodlog";
 		}
+		else if (filter == "clothes" || filter == "clothing" || filter == "apparel")
+		{
+			filter = "apparel";
+		}
 
 		bool MatchesRequestedItem(Thing t)
 		{
@@ -304,6 +308,10 @@ public static class WorkActionsUtility
 
 			string defName = t.def?.defName?.ToLowerInvariant() ?? string.Empty;
 			string label = t.Label?.ToLowerInvariant() ?? string.Empty;
+			if (filter == "apparel" && defName.StartsWith("apparel_", StringComparison.Ordinal))
+			{
+				return true;
+			}
 			return defName.Contains(filter) || label.Contains(filter);
 		}
 

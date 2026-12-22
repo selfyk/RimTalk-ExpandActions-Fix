@@ -560,6 +560,13 @@ public static class ActionExecutor
 
 	private static void ExecuteChopWood(Pawn speaker, int count = 1)
 	{
+		string orderArg = count > 1 ? count.ToString() : null;
+		if (PendingOrderTracker.HasActiveOrder(speaker, "chop_wood", orderArg))
+		{
+			Log.Message($"[RimTalk-ExpandActions] Ignored duplicate chop_wood:{count} for {speaker?.Name?.ToStringShort}; matching order is still active");
+			return;
+		}
+
 		if (IsIntentOnCooldown(speaker, "chop_wood", out int remainingTicks, ActionIntentCooldownTicks, "any"))
 		{
 			Log.Message($"[RimTalk-ExpandActions] Skipped chop_wood:{count} for {speaker?.Name?.ToStringShort} (on cooldown: {remainingTicks} ticks left)");
@@ -569,7 +576,7 @@ public static class ActionExecutor
 		// Do not force sleeping pawns awake; queue the order until they wake up naturally
 		if (speaker.InBed() || speaker.jobs?.curDriver is JobDriver_LayDown || speaker.jobs?.curJob?.def == JobDefOf.LayDown)
 		{
-			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", orderArg, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
 			ShowVisualFeedback(speaker, "[Will chop after waking]", new Color(0.7f, 0.8f, 1f));
 			return;
 		}
@@ -577,8 +584,8 @@ public static class ActionExecutor
 		bool started = WorkActionsUtility.ExecuteChopWood(speaker, count, out int queued);
 		if (started)
 		{
-			StampIntentCooldown(speaker, "chop_wood", count.ToString());
-			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.Active);
+			StampIntentCooldown(speaker, "chop_wood", "any");
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", orderArg, PendingOrderTracker.OrderStatus.Active);
 			ShowVisualFeedback(speaker, count > 1 ? $"[Chopping {queued}/{count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
 			if (queued < count)
 			{
@@ -587,7 +594,7 @@ public static class ActionExecutor
 		}
 		else
 		{
-			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.FailedNotFound, "no valid target");
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", orderArg, PendingOrderTracker.OrderStatus.FailedNotFound, "no valid target");
 			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood failed: WorkActionsUtility.ExecuteChopWood returned false for {speaker.Name.ToStringShort}");
 			ShowVisualFeedback(speaker, "[Chop skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
 			TryQueueFollowUpNote(speaker, "I couldn't find a reachable grown tree to chop nearby.");
