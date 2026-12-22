@@ -334,7 +334,12 @@ public static class LLMTagParser
 				normalized = "none";
 				break;
 		}
-		// Strict parsing: keep argSuffix empty unless explicitly provided by the model.
+		// Keep numeric suffix when present; otherwise extract a small count from nearby text for chop_wood.
+		if (normalized == "chop_wood" && string.IsNullOrEmpty(argSuffix) && !string.IsNullOrWhiteSpace(call.RawMatch))
+		{
+			var countMatch = Regex.Match(call.RawMatch, @"\b([2-9]|10)\b");
+			if (countMatch.Success) argSuffix = ":" + countMatch.Groups[1].Value;
+		}
 		call.ActionName = normalized == "none" ? "none" : normalized + argSuffix;
 		return call;
 	}

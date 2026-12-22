@@ -10,28 +10,64 @@ namespace RimTalkExpandActions.Memory.AI;
 
 public static class ActionExecutor
 {
+
 	private static readonly Dictionary<int, int> _lastInspireFightTickByPawn = new Dictionary<int, int>();
 	private const int InspireFightCooldownTicks = 60000;
 
 	private static readonly Dictionary<string, int> _lastIntentTickByPawn = new Dictionary<string, int>();
 	private const int ActionIntentCooldownTicks = 900; // ~15 seconds at 1x speed
+	private const int HaulCooldownTicks = 300; // ~5 seconds per haul target
 
-	private static bool IsIntentOnCooldown(Pawn pawn, string intentGroup, int cooldownTicks = ActionIntentCooldownTicks)
+	public static void ResetCooldowns()
 	{
+		_lastIntentTickByPawn.Clear();
+		_lastInspireFightTickByPawn.Clear();
+	}
+
+	private static string NormalizeCooldownKey(Pawn pawn, string intentGroup, string targetArg = null)
+	{
+		string normalizedGroup = string.IsNullOrWhiteSpace(intentGroup) ? "generic" : intentGroup.Trim().ToLowerInvariant();
+		string normalizedArg = string.IsNullOrWhiteSpace(targetArg) ? "any" : targetArg.Trim().ToLowerInvariant();
+		return $"{pawn.thingIDNumber}:{normalizedGroup}:{normalizedArg}";
+	}
+
+	private static bool IsIntentOnCooldown(Pawn pawn, string intentGroup, int cooldownTicks = ActionIntentCooldownTicks, string targetArg = null)
+	{
+		return IsIntentOnCooldown(pawn, intentGroup, out _, cooldownTicks, targetArg);
+	}
+
+	private static bool IsIntentOnCooldown(Pawn pawn, string intentGroup, out int remainingTicks, int cooldownTicks = ActionIntentCooldownTicks, string targetArg = null)
+	{
+		remainingTicks = 0;
 		if (pawn == null || Find.TickManager == null)
 		{
 			return false;
 		}
 
 		int now = Find.TickManager.TicksGame;
-		string key = $"{pawn.thingIDNumber}:{intentGroup}";
-		if (_lastIntentTickByPawn.TryGetValue(key, out int lastTick) && now - lastTick < cooldownTicks)
+		string key = NormalizeCooldownKey(pawn, intentGroup, targetArg);
+		if (_lastIntentTickByPawn.TryGetValue(key, out int lastTick))
 		{
-			return true;
+			int elapsed = now - lastTick;
+			if (elapsed >= 0 && elapsed < cooldownTicks)
+			{
+				remainingTicks = cooldownTicks - elapsed;
+				return true;
+			}
 		}
 
-		_lastIntentTickByPawn[key] = now;
 		return false;
+	}
+
+	private static void StampIntentCooldown(Pawn pawn, string intentGroup, string targetArg = null)
+	{
+		if (pawn == null || Find.TickManager == null)
+		{
+			return;
+		}
+
+		string key = NormalizeCooldownKey(pawn, intentGroup, targetArg);
+		_lastIntentTickByPawn[key] = Find.TickManager.TicksGame;
 	}
 
 	public static void Execute(string intentName, Pawn speaker, Pawn listener)
@@ -498,9 +534,9 @@ public static class ActionExecutor
 
 	private static void ExecuteChopWood(Pawn speaker, int count = 1)
 	{
-		if (IsIntentOnCooldown(speaker, "chop_wood"))
+		if (IsIntentOnCooldown(speaker, "chop_wood", out int remainingTicks, ActionIntentCooldownTicks, "any"))
 		{
-			Log.Message($"[RimTalk-ExpandActions] Skipped chop_wood for {speaker?.Name?.ToStringShort} (on cooldown)");
+			Log.Message($"[RimTalk-ExpandActions] Skipped chop_wood:{count} for {speaker?.Name?.ToStringShort} (on cooldown: {remainingTicks} ticks left)");
 			return;
 		}
 
@@ -514,6 +550,7 @@ public static class ActionExecutor
 
 		if (WorkActionsUtility.ExecuteChopWood(speaker, count))
 		{
+			StampIntentCooldown(speaker, "chop_wood", count.ToString());
 			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.Active);
 			ShowVisualFeedback(speaker, count > 1 ? $"[Off to chop {count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
 		}
@@ -565,9 +602,10 @@ public static class ActionExecutor
 
 	private static void ExecuteHaul(Pawn speaker, string targetItemName = null)
 	{
-		if (IsIntentOnCooldown(speaker, "haul_items"))
+		string haulArg = string.IsNullOrWhiteSpace(targetItemName) ? "any" : targetItemName.Trim();
+		if (IsIntentOnCooldown(speaker, "haul_items", out int remainingTicks, HaulCooldownTicks, haulArg))
 		{
-			Log.Message($"[RimTalk-ExpandActions] Skipped haul_items for {speaker?.Name?.ToStringShort} (on cooldown)");
+			Log.Message($"[RimTalk-ExpandActions] Skipped haul_items:{haulArg} for {speaker?.Name?.ToStringShort} (on cooldown: {remainingTicks} ticks left)");
 			return;
 		}
 
@@ -579,9 +617,12 @@ public static class ActionExecutor
 			return;
 		}
 
+		StampIntentCooldown(speaker, "haul_items", haulArg);
+
 		// Show feedback for both success and failure so silent skips are visible.
 		if (WorkActionsUtility.ExecuteHaul(speaker, targetItemName))
 		{
+			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.Active);
 			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Off to haul]" : $"[Off to haul {targetItemName}]", new Color(0.9f, 0.9f, 0.4f));
 		}
 		else

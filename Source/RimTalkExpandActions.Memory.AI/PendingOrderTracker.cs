@@ -197,6 +197,16 @@ public static class PendingOrderTracker
         }
     }
 
+    public static void ResetAll()
+    {
+        foreach (var order in _orders.Values)
+        {
+            RemoveFromMemory(order);
+        }
+        _orders.Clear();
+        ActionExecutor.ResetCooldowns();
+    }
+
     public static string GetPromptSummary(Pawn pawn)
     {
         var order = GetOrder(pawn);
@@ -236,7 +246,8 @@ public static class PendingOrderTracker
             }
 
             // Retry once awake; let ActionExecutor decide whether to transition to Active or clear
-            if (order.Status == OrderStatus.WaitingToWake && !pawn.InBed() && !pawn.Downed)
+            bool stillSleeping = pawn.InBed() || pawn.jobs?.curDriver is JobDriver_LayDown || pawn.jobs?.curJob?.def == JobDefOf.LayDown;
+            if (order.Status == OrderStatus.WaitingToWake && !stillSleeping && !pawn.Downed)
             {
                 order.Status = OrderStatus.Active;
                 order.CreatedTick = now;

@@ -137,8 +137,7 @@ public static class RimTalkBridge
 
 						RimTalkExpandActions.Memory.AI.MainThreadQueue.Enqueue(() =>
 						{
-							// Skip if the acting pawn died or despawned before the next tick
-							if (capturedPawn == null || capturedPawn.Destroyed || !capturedPawn.Spawned)
+							if (capturedPawn == null || capturedPawn.Destroyed || !capturedPawn.Spawned || capturedPawn.Map == null)
 								return;
 
 							if (capturedTarget != null && capturedTarget.Destroyed)
