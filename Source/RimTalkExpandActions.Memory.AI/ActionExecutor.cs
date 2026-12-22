@@ -119,8 +119,31 @@ public static class ActionExecutor
 				if (int.TryParse(intentArg, out int parsedCount) && parsedCount > 0)
 				{
 					intentCount = parsedCount;
+					intentArg = null; // chop_wood:3, or haul_items:3 (all items)
+				}
+				else
+				{
+					int countSeparator = intentArg.LastIndexOf(':');
+					if (countSeparator > 0 &&
+						int.TryParse(intentArg.Substring(countSeparator + 1), out int parsedSuffixCount) &&
+						parsedSuffixCount > 0)
+					{
+						intentCount = parsedSuffixCount;
+						intentArg = intentArg.Substring(0, countSeparator).Trim(); // wood:3 -> wood
+					}
 				}
 				baseIntent = baseIntent.Substring(0, colonIndex).Trim();
+			}
+
+			int requestedCount = intentCount;
+			int limit = Math.Max(1, Math.Min(20,
+				RimTalkExpandActionsMod.Settings?.maxQueuedTargetsPerAction ?? 10));
+			if (intentCount > limit)
+			{
+				Log.Warning($"[RimTalk-ExpandActions] {baseIntent} request capped: {intentCount} -> {limit}");
+				Messages.Message($"Action limited to {limit} queued targets/jobs (requested {requestedCount}).",
+					speaker, MessageTypeDefOf.RejectInput, false);
+				intentCount = limit;
 			}
 
 			switch (baseIntent)
@@ -181,7 +204,7 @@ public static class ActionExecutor
 				case "hauling":
 				case "haul_items":
 				case "haul":
-					ExecuteHaul(speaker, intentArg);
+					ExecuteHaul(speaker, intentArg, intentCount);
 					break;
 				case "repair_building":
 				case "repair":
@@ -204,6 +227,9 @@ public static class ActionExecutor
 				case "do_research":
 				case "research":
 					ExecuteResearch(speaker);
+					break;
+				case "craft_item":
+					ExecuteCraft(speaker, intentArg, intentCount);
 					break;
 				default:
 					Log.Warning("[RimTalk-ExpandActions] ActionExecutor: unknown intent name '" + intentName + "'");
@@ -716,7 +742,13 @@ public static class ActionExecutor
 			var talkServiceType = HarmonyLib.AccessTools.TypeByName("RimTalk.Service.TalkService");
 			var talkRequestType = HarmonyLib.AccessTools.TypeByName("RimTalk.Data.TalkRequest");
 			var talkTypeEnum = HarmonyLib.AccessTools.TypeByName("RimTalk.Source.Data.TalkType");
-			if (talkServiceType == null || talkRequestType == null || talkTypeEnum == null) return;
+			if (talkServiceType == null || talkRequestType == null || talkTypeEnum == null)
+			{
+				Log.Warning($"[RimTalk-ExpandActions] Follow-up note unavailable: " +
+					$"TalkService={talkServiceType != null}, TalkRequest={talkRequestType != null}, " +
+					$"TalkType={talkTypeEnum != null}");
+				return;
+			}
 
 			var generateTalk = HarmonyLib.AccessTools.Method(talkServiceType, "GenerateTalk", new Type[] { talkRequestType });
 			var ctor = talkRequestType.GetConstructor(new Type[] { typeof(string), typeof(Pawn), typeof(Pawn), talkTypeEnum });

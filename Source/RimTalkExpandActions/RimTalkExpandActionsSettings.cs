@@ -32,6 +32,8 @@ public class RimTalkExpandActionsSettings : ModSettings
 
 	public bool enableTalkingHeadAnimation = true;
 
+	public int maxQueuedTargetsPerAction = 10;
+
 	private static readonly HashSet<string> WorkIntentTags = new HashSet<string>
 	{
 		"chop_wood", "cut_plants", "cut_tree", "mine_rock", "mine", "mining", "clean_filth", "clean", "cleaning", "extinguish_fire",
@@ -82,6 +84,9 @@ public class RimTalkExpandActionsSettings : ModSettings
 		Scribe_Values.Look(ref enableWork, "enableWork", true, false);
 		Scribe_Values.Look(ref enableTalkingHeadAnimation, "enableTalkingHeadAnimation", true, false);
 		Scribe_Collections.Look(ref enabledJobTriggers, "enabledJobTriggers", LookMode.Value);
+		Scribe_Values.Look(ref maxQueuedTargetsPerAction, "maxQueuedTargetsPerAction", 10);
+		if (Scribe.mode == LoadSaveMode.PostLoadInit)
+			maxQueuedTargetsPerAction = Math.Max(1, Math.Min(20, maxQueuedTargetsPerAction));
 		if (Scribe.mode == LoadSaveMode.PostLoadInit && enabledJobTriggers == null)
 		{
 			enabledJobTriggers = new List<string>();
@@ -102,6 +107,7 @@ public class RimTalkExpandActionsSettings : ModSettings
 		enableSocialRelax = true;
 		enableWork = true;
 		enableTalkingHeadAnimation = true;
+		maxQueuedTargetsPerAction = 10;
 		if (enabledJobTriggers == null)
 		{
 			enabledJobTriggers = new List<string>();

@@ -29,8 +29,9 @@ public static class WorkActionsUtility
 			return false;
 		}
 
-		int targetCount = Math.Max(1, count);
-		HashSet<Thing> pickedTrees = new HashSet<Thing>();
+		int limit = Math.Max(1, Math.Min(20,
+			RimTalkExpandActionsMod.Settings?.maxQueuedTargetsPerAction ?? 10));
+		int targetCount = Math.Min(Math.Max(1, count), limit); HashSet<Thing> pickedTrees = new HashSet<Thing>();
 		int queued = 0;
 
 		for (int i = 0; i < targetCount; i++)
@@ -264,6 +265,9 @@ public static class WorkActionsUtility
 	}
 
 	public static bool ExecuteHaul(Pawn pawn, string targetItemName = null)
+		=> ExecuteHaul(pawn, targetItemName, 1) > 0;
+
+	public static int ExecuteHaul(Pawn pawn, string targetItemName, int targetCount)
 	{
 		if (pawn?.Map == null || pawn.Dead || !pawn.Spawned)
 		{

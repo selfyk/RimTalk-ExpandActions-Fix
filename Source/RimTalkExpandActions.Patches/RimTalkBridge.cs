@@ -137,8 +137,15 @@ public static class RimTalkBridge
 
 						RimTalkExpandActions.Memory.AI.MainThreadQueue.Enqueue(() =>
 						{
-							if (capturedPawn == null || capturedPawn.Destroyed || !capturedPawn.Spawned || capturedPawn.Map == null)
+							string skipReason = capturedPawn == null ? "pawn is null" :
+								capturedPawn.Destroyed ? "pawn is destroyed" :
+								!capturedPawn.Spawned ? "pawn is not spawned" :
+								capturedPawn.Map == null ? "pawn has no map" : null;
+							if (skipReason != null)
+							{
+								Log.Warning("[RimTalkBridge] Queued action skipped: " + skipReason);
 								return;
+							}
 
 							if (capturedTarget != null && capturedTarget.Destroyed)
 								capturedTarget = null;
@@ -146,7 +153,7 @@ public static class RimTalkBridge
 							LLMActionTrigger.TriggerResult triggerResult = LLMActionTrigger.TriggerAction(capturedParse, capturedPawn, capturedTarget);
 							if (triggerResult.Success)
 							{
-								Log.Message("[RimTalkBridge] AI action executed: " + triggerResult.Message);
+								Log.Message("[RimTalkBridge] AI action dispatched: TriggerAction()" + triggerResult.Message);
 							}
 							else
 							{

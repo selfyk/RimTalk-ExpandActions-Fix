@@ -60,6 +60,14 @@ public class RimTalkExpandActionsMod : Mod
 			Widgets.CheckboxLabeled(new Rect(0f, y, contentWidth, rowHeight), "Enable detailed debug logging", ref Settings.enableDetailedLogging, false, null, null, false, false);
 			y += rowHeight + sectionGap;
 
+			Widgets.Label(new Rect(0f, y, contentWidth, rowHeight),
+				$"Max queued targets/jobs: {Settings.maxQueuedTargetsPerAction}");
+			y += rowHeight;
+			Settings.maxQueuedTargetsPerAction = Mathf.RoundToInt(
+				Widgets.HorizontalSlider(new Rect(0f, y, contentWidth, rowHeight),
+					Settings.maxQueuedTargetsPerAction, 1f, 20f));
+			y += rowHeight + smallGap;
+
 			Text.Font = GameFont.Medium;
 			Widgets.Label(new Rect(0f, y, contentWidth, 30f), "Action Switches (which actions the AI is allowed to trigger)");
 			Text.Font = GameFont.Small;
