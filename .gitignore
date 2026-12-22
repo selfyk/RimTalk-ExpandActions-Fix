@@ -1,6 +1,5 @@
 bin/
 obj/
-*.log
 *.pdb
 *.user
 .vs/

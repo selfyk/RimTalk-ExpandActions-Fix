@@ -61,7 +61,7 @@ public class RimTalkExpandActionsMod : Mod
 			y += rowHeight + sectionGap;
 
 			Widgets.Label(new Rect(0f, y, contentWidth, rowHeight),
-				$"Max queued targets/jobs: {Settings.maxQueuedTargetsPerAction}");
+				$"Max action quantity (haul/chop targets, craft bill count): {Settings.maxQueuedTargetsPerAction}");
 			y += rowHeight;
 			Settings.maxQueuedTargetsPerAction = Mathf.RoundToInt(
 				Widgets.HorizontalSlider(new Rect(0f, y, contentWidth, rowHeight),
