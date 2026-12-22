@@ -504,18 +504,22 @@ public static class ActionExecutor
 			return;
 		}
 
-		if (!TryWakeAndClearBedJob(speaker))
+		// Do not force sleeping pawns awake; queue the order until they wake up naturally
+		if (speaker.InBed() || speaker.jobs?.curDriver is JobDriver_LayDown || speaker.jobs?.curJob?.def == JobDefOf.LayDown)
 		{
-			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood skipped: {speaker?.Name?.ToStringShort} cannot wake/act");
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
+			ShowVisualFeedback(speaker, "[Will chop after waking]", new Color(0.7f, 0.8f, 1f));
 			return;
 		}
 
 		if (WorkActionsUtility.ExecuteChopWood(speaker, count))
 		{
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.Active);
 			ShowVisualFeedback(speaker, count > 1 ? $"[Off to chop {count} trees]" : "[Off to chop wood]", new Color(0.3f, 0.9f, 0.3f));
 		}
 		else
 		{
+			PendingOrderTracker.SetOrder(speaker, "chop_wood", count > 1 ? count.ToString() : null, PendingOrderTracker.OrderStatus.FailedNotFound, "no valid target");
 			Log.Warning($"[RimTalk-ExpandActions] ExecuteChopWood failed: WorkActionsUtility.ExecuteChopWood returned false for {speaker.Name.ToStringShort}");
 			ShowVisualFeedback(speaker, "[Chop skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
 		}
@@ -545,11 +549,8 @@ public static class ActionExecutor
 
 		if (WorkActionsUtility.ExecuteClean(speaker))
 		{
-			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.6f, 0.8f, 1f));
-		}
-		else
-		{
-			ShowVisualFeedback(speaker, "[Clean skipped: no valid target]", new Color(1f, 0.4f, 0.4f));
+			PendingOrderTracker.SetOrder(speaker, "clean_filth", null, PendingOrderTracker.OrderStatus.Active);
+			ShowVisualFeedback(speaker, "[Off to clean]", new Color(0.5f, 0.9f, 0.9f));
 		}
 	}
 
@@ -570,9 +571,11 @@ public static class ActionExecutor
 			return;
 		}
 
-		if (!TryWakeAndClearBedJob(speaker))
+		// Do not force sleeping pawns awake; queue the order until they wake up naturally
+		if (speaker.InBed() || speaker.jobs?.curDriver is JobDriver_LayDown || speaker.jobs?.curJob?.def == JobDefOf.LayDown)
 		{
-			Log.Warning($"[RimTalk-ExpandActions] ExecuteHaul skipped: {speaker?.Name?.ToStringShort} cannot wake/act");
+			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.WaitingToWake, "sleeping");
+			ShowVisualFeedback(speaker, "[Will haul after waking]", new Color(0.7f, 0.8f, 1f));
 			return;
 		}
 
@@ -583,8 +586,10 @@ public static class ActionExecutor
 		}
 		else
 		{
-			Log.Warning($"[RimTalk-ExpandActions] ExecuteHaul failed: WorkActionsUtility.ExecuteHaul returned false for {speaker.Name.ToStringShort}");
-			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Haul skipped: nothing found]" : $"[No {targetItemName} to haul]", new Color(1f, 0.4f, 0.4f));
+			string reason = string.IsNullOrWhiteSpace(targetItemName) ? "no valid target" : $"no {targetItemName}";
+			PendingOrderTracker.SetOrder(speaker, "haul_items", targetItemName, PendingOrderTracker.OrderStatus.FailedNotFound, reason);
+			ShowVisualFeedback(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "[Haul skipped: no valid target]" : $"[No {targetItemName} to haul]", new Color(1f, 0.4f, 0.4f));
+			TryQueueFollowUpNote(speaker, string.IsNullOrWhiteSpace(targetItemName) ? "No haulable items found nearby." : $"No {targetItemName} found to haul nearby.");
 		}
 	}
 
@@ -661,4 +666,35 @@ public static class ActionExecutor
 		}
 		return true;
 	}
+
+	private static void TryQueueFollowUpNote(Pawn speaker, string note)
+	{
+		if (speaker == null || string.IsNullOrWhiteSpace(note)) return;
+		try
+		{
+			var talkServiceType = HarmonyLib.AccessTools.TypeByName("RimTalk.Service.TalkService");
+			var talkRequestType = HarmonyLib.AccessTools.TypeByName("RimTalk.Data.TalkRequest");
+			var talkTypeEnum = HarmonyLib.AccessTools.TypeByName("RimTalk.Source.Data.TalkType");
+			if (talkServiceType == null || talkRequestType == null || talkTypeEnum == null) return;
+
+			var generateTalk = HarmonyLib.AccessTools.Method(talkServiceType, "GenerateTalk", new Type[] { talkRequestType });
+			var ctor = talkRequestType.GetConstructor(new Type[] { typeof(string), typeof(Pawn), typeof(Pawn), talkTypeEnum });
+			if (generateTalk == null || ctor == null) return;
+
+			object talkTypeUser = Enum.Parse(talkTypeEnum, "User");
+			object instance = generateTalk.IsStatic
+				? null
+				: (HarmonyLib.AccessTools.Property(talkServiceType, "Instance")?.GetValue(null)
+					?? HarmonyLib.AccessTools.Field(talkServiceType, "Instance")?.GetValue(null));
+			if (!generateTalk.IsStatic && instance == null) return;
+
+			object req = ctor.Invoke(new object[] { note, speaker, null, talkTypeUser });
+			generateTalk.Invoke(instance, new object[] { req });
+		}
+		catch
+		{
+			// Non-fatal follow-up hint
+		}
+	}
+
 }

@@ -23,6 +23,7 @@ public static class PendingOrderTracker
         public OrderStatus Status;
         public int CreatedTick;
         public string Reason;
+        public string MemoryEntryId;
 
         public string DisplayTag => string.IsNullOrWhiteSpace(Arg) ? Intent : $"{Intent}:{Arg}";
     }
@@ -30,11 +31,144 @@ public static class PendingOrderTracker
     private static readonly Dictionary<int, PendingOrder> _orders = new Dictionary<int, PendingOrder>();
     private const int ExpireTicks = 60000; // Auto-expire after ~1 in-game day
 
+    private static bool _memoryApiInitialized;
+    private static System.Reflection.MethodInfo _addKnowledgeExMethod;
+    private static System.Reflection.MethodInfo _addKnowledgeMethod;
+    private static System.Reflection.MethodInfo _updateKnowledgeMethod;
+    private static System.Reflection.MethodInfo _removeKnowledgeMethod;
+    private static System.Reflection.MethodInfo _removeKnowledgeByTagMethod;
+
+    private static void InitMemoryApi()
+    {
+        if (_memoryApiInitialized) return;
+        _memoryApiInitialized = true;
+        try
+        {
+            Type apiType = HarmonyLib.AccessTools.TypeByName("RimTalk.Memory.CommonKnowledgeAPI");
+            if (apiType == null) return;
+
+            Type matchModeType = HarmonyLib.AccessTools.TypeByName("RimTalk.Memory.KeywordMatchMode") ?? typeof(int);
+            _addKnowledgeExMethod = HarmonyLib.AccessTools.Method(
+                apiType,
+                "AddKnowledgeEx",
+                new Type[] { typeof(string), typeof(string), typeof(float), matchModeType, typeof(int), typeof(bool), typeof(bool) }
+            ) ?? HarmonyLib.AccessTools.Method(apiType, "AddKnowledgeEx");
+            _addKnowledgeMethod = HarmonyLib.AccessTools.Method(apiType, "AddKnowledge");
+            _updateKnowledgeMethod = HarmonyLib.AccessTools.Method(apiType, "UpdateKnowledge");
+            _removeKnowledgeMethod = HarmonyLib.AccessTools.Method(apiType, "RemoveKnowledge");
+            _removeKnowledgeByTagMethod = HarmonyLib.AccessTools.Method(apiType, "RemoveKnowledgeByTag");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[PendingOrderTracker] Failed to bind CommonKnowledgeAPI: " + ex.Message);
+        }
+    }
+
+    private static void SyncToMemory(Pawn pawn, PendingOrder order)
+    {
+        InitMemoryApi();
+        if (_addKnowledgeExMethod == null || pawn == null || order == null) return;
+
+        string content = GetPromptSummary(pawn);
+        string tag = $"ActiveOrder_{pawn.LabelShort}_{order.Intent}";
+
+        try
+        {
+            if (!string.IsNullOrEmpty(order.MemoryEntryId) && _updateKnowledgeMethod != null)
+            {
+                _updateKnowledgeMethod.Invoke(null, new object[] { order.MemoryEntryId, content });
+            }
+            else
+            {
+                object id = _addKnowledgeExMethod.Invoke(null, new object[]
+                {
+                    tag,
+                    content,
+                    0.95f, // high importance so AI sees it
+					0,     // KeywordMatchMode.Any
+					pawn.thingIDNumber,
+                    false,
+                    false
+                });
+                order.MemoryEntryId = id as string;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[PendingOrderTracker] SyncToMemory failed: " + ex.Message);
+        }
+    }
+
+    private static Pawn FindTrackedPawn(int pawnId)
+    {
+        var mapPawns = Find.CurrentMap?.mapPawns?.AllPawnsSpawned;
+        if (mapPawns != null)
+        {
+            for (int i = 0; i < mapPawns.Count; i++)
+            {
+                Pawn p = mapPawns[i];
+                if (p != null && p.thingIDNumber == pawnId) return p;
+            }
+        }
+
+        var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
+        if (colonists != null)
+        {
+            for (int i = 0; i < colonists.Count; i++)
+            {
+                Pawn p = colonists[i];
+                if (p != null && p.thingIDNumber == pawnId) return p;
+            }
+        }
+
+        return null;
+    }
+
+    private static void RemoveFromMemory(PendingOrder order)
+    {
+        InitMemoryApi();
+        if (order == null) return;
+
+        try
+        {
+            if (!string.IsNullOrEmpty(order.MemoryEntryId) && _removeKnowledgeMethod != null)
+            {
+                _removeKnowledgeMethod.Invoke(null, new object[] { order.MemoryEntryId });
+                order.MemoryEntryId = null;
+            }
+
+            if (_removeKnowledgeByTagMethod != null && !string.IsNullOrEmpty(order.Intent))
+            {
+                Pawn pawn = FindTrackedPawn(order.PawnId);
+                string tagPrefix = pawn != null
+                    ? $"ActiveOrder_{pawn.LabelShort}_{order.Intent}"
+                    : $"ActiveOrder_{order.PawnId}_{order.Intent}";
+                _removeKnowledgeByTagMethod.Invoke(null, new object[] { tagPrefix });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[PendingOrderTracker] RemoveFromMemory failed: " + ex.Message);
+        }
+    }
+
+
     public static void SetOrder(Pawn pawn, string intent, string arg, OrderStatus status, string reason = null)
     {
         if (pawn == null) return;
         int now = Find.TickManager?.TicksGame ?? 0;
-        _orders[pawn.thingIDNumber] = new PendingOrder
+        if (_orders.TryGetValue(pawn.thingIDNumber, out var existing))
+        {
+            existing.Intent = intent;
+            existing.Arg = arg;
+            existing.Status = status;
+            existing.CreatedTick = now;
+            existing.Reason = reason;
+            SyncToMemory(pawn, existing);
+            return;
+        }
+
+        var order = new PendingOrder
         {
             PawnId = pawn.thingIDNumber,
             Intent = intent,
@@ -43,6 +177,8 @@ public static class PendingOrderTracker
             CreatedTick = now,
             Reason = reason
         };
+        _orders[pawn.thingIDNumber] = order;
+        SyncToMemory(pawn, order);
     }
 
     public static PendingOrder GetOrder(Pawn pawn)
@@ -54,7 +190,11 @@ public static class PendingOrderTracker
     public static void ClearOrder(Pawn pawn)
     {
         if (pawn == null) return;
-        _orders.Remove(pawn.thingIDNumber);
+        if (_orders.TryGetValue(pawn.thingIDNumber, out var order))
+        {
+            RemoveFromMemory(order);
+            _orders.Remove(pawn.thingIDNumber);
+        }
     }
 
     public static string GetPromptSummary(Pawn pawn)
@@ -88,23 +228,31 @@ public static class PendingOrderTracker
                 continue;
             }
 
-            Pawn pawn = Find.CurrentMap.mapPawns?.FreeColonistsSpawned?.Find(p => p.thingIDNumber == order.PawnId);
+            Pawn pawn = FindTrackedPawn(order.PawnId);
             if (pawn == null || pawn.Dead)
             {
                 toRemove.Add(kvp.Key);
                 continue;
             }
 
-            // If waiting to wake and now awake/free, clear so ActionExecutor can re-run it
+            // Retry once awake; let ActionExecutor decide whether to transition to Active or clear
             if (order.Status == OrderStatus.WaitingToWake && !pawn.InBed() && !pawn.Downed)
             {
+                order.Status = OrderStatus.Active;
+                order.CreatedTick = now;
+                SyncToMemory(pawn, order);
                 ActionExecutor.Execute(order.DisplayTag, pawn, null);
+                continue;
+            }
+
+            if (order.Status == OrderStatus.FailedNotFound && (now - order.CreatedTick) > 600)
+            {
                 toRemove.Add(kvp.Key);
                 continue;
             }
 
-            // Auto-clear active order when pawn is no longer running a matching job
-            if (order.Status == OrderStatus.Active && !IsDoingMatchingJob(pawn, order.Intent))
+            // Grace period so job transitions (e.g. HaulToCell -> HaulToContainer) don't wipe early
+            if (order.Status == OrderStatus.Active && (now - order.CreatedTick) > 180 && !IsDoingMatchingJob(pawn, order.Intent))
             {
                 toRemove.Add(kvp.Key);
             }
@@ -112,6 +260,10 @@ public static class PendingOrderTracker
 
         for (int i = 0; i < toRemove.Count; i++)
         {
+            if (_orders.TryGetValue(toRemove[i], out var doneOrder))
+            {
+                RemoveFromMemory(doneOrder);
+            }
             _orders.Remove(toRemove[i]);
         }
     }

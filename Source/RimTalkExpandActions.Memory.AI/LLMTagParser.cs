@@ -334,6 +334,7 @@ public static class LLMTagParser
 				normalized = "none";
 				break;
 		}
+		// Strict parsing: keep argSuffix empty unless explicitly provided by the model.
 		call.ActionName = normalized == "none" ? "none" : normalized + argSuffix;
 		return call;
 	}
